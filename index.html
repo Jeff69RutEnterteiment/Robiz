@@ -3916,7 +3916,7 @@ async function authSubmit(){
       if(signin.error) throw signin.error;
       robizUser = signin.data.user;
     }
-    var profile = await robizLoadProfile(robizUser, name);
+    var profile = await robizLoadProfile(robizUser, authMode === 'register' ? name : '');
     robizIsAdmin = profile.admin;
     if(!robizIsAdmin && isBanned(profile.nickname)) throw new Error('Этот аккаунт заблокирован.');
     $('nameInput').value = profile.nickname;

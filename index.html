@@ -3148,8 +3148,8 @@ function pageAvatar(pg){
 
 function friendsList(){
   var ks = Object.keys(net.info);
-  if(ks.length) return ks.map(function(k){ var i = net.info[k], g = i.g && gameById(i.g); return { name:i.name, look:i.look, where:g ? 'В игре · ' + g.title : 'В сети' }; });
-  return bots.slice(0, 14).map(function(b){ return { name:b.name, look:b.look, where:'В игре · Город Robiz' }; });
+  if(ks.length) return ks.map(function(k){ var i = net.info[k], g = i.g && gameById(i.g); return { name:i.name, look:i.look, gameId:i.g || '', where:g ? 'В игре · ' + g.title : 'В сети' }; });
+  return bots.slice(0, 14).map(function(b){ return { name:b.name, look:b.look, gameId:'', where:'В игре · Город Robiz', bot:true }; });
 }
 var netRefTimer = 0;
 function hubNetRefresh(){ if(!netRefTimer && (hubPage.name === 'friends' || hubPage.name === 'home')){ netRefTimer = setTimeout(function(){ netRefTimer = 0; if(state === 'hub') renderPage(false); }, 800); } }
@@ -3161,7 +3161,7 @@ function pageFriends(pg){
     list.appendChild(h('div', { class:'card frow2' }, [
       thumbImg(b.look, 'head', 'avt'),
       h('div', { class:'t' }, [ h('b', { text:b.name }), h('small', { text:b.where }) ]),
-      h('button', { class:'btn green', type:'button', onclick:function(){ enterGame('town'); } }, ['Играть'])
+      h('button', { class:'btn green', type:'button', disabled:!b.gameId || !!b.bot, title:b.gameId ? 'Присоединиться к игре друга' : 'Друг сейчас не в игре', onclick:function(){ if(b.gameId) enterGame(b.gameId); } }, ['Играть'])
     ]));
   });
   if(!fr.length) list.appendChild(h('div', { class:'emp', text:'Пока никого нет в сети.' }));

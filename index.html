@@ -616,13 +616,14 @@ textarea.stsel,.stcode{height:auto;padding:10px 12px;resize:vertical;font-size:1
     <label for="nameInput">Ваше имя в игре</label>
     <input id="nameInput" type="text" maxlength="16" spellcheck="false" autocapitalize="off" aria-label="Ваше имя в игре">
     <p id="nameErr" role="alert"></p>
-    <div id="passRow" hidden>
-      <label for="passInput">Пароль администратора</label>
-      <input id="passInput" type="password" maxlength="64" autocomplete="current-password" spellcheck="false" aria-label="Пароль администратора">
+    <div id="passRow">
+      <label for="passInput">Пароль аккаунта</label>
+      <input id="passInput" type="password" maxlength="64" minlength="8" autocomplete="current-password" spellcheck="false" aria-label="Пароль аккаунта">
       <p id="passErr" role="alert"></p>
     </div>
     <label class="remember" for="remember"><input type="checkbox" id="remember" checked> Запомнить меня на этом устройстве</label>
     <button class="play" type="submit" id="playBtn">Войти</button>
+    <button type="button" class="play" id="authModeBtn" style="margin-top:8px;background:#526078">Создать аккаунт</button>
   </form>
   <div class="how">
     <div><b>Компьютер:</b> WASD, пробел, правая кнопка мыши</div>
@@ -653,10 +654,13 @@ function rand(a,b){ return a + Math.random()*(b-a); }
 function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
 function clamp(v,a,b){ return v<a ? a : v>b ? b : v; }
 function angDiff(a,b){ var d=(b-a)%(Math.PI*2); if(d>Math.PI) d-=Math.PI*2; if(d<-Math.PI) d+=Math.PI*2; return d; }
+var activeAccount = '';
+try{ activeAccount = localStorage.getItem('robiz_active_user') || ''; }catch(e){}
 function store(k,v){
   try{
-    if(v===undefined){ var s=localStorage.getItem('robiz_'+k); return s ? JSON.parse(s) : null; }
-    localStorage.setItem('robiz_'+k, JSON.stringify(v));
+    var prefix = (k === 'auth' || k === 'accounts') ? 'robiz_' : (activeAccount ? 'robiz_user_' + activeAccount.toLowerCase() + '_' : 'robiz_');
+    if(v===undefined){ var s=localStorage.getItem(prefix+k); return s ? JSON.parse(s) : null; }
+    localStorage.setItem(prefix+k, JSON.stringify(v));
   }catch(e){}
   return null;
 }
@@ -2911,7 +2915,7 @@ function buildSide(){
   item('wheel', 'wheel', 'Колесо удачи');
   s.appendChild(h('div', { class:'shead', text:'Аккаунт' }));
   item(null, 'gear', 'Настройки', function(){ closeSide(); toggleMenu(true); setTab('settings'); $('tab-game').hidden = true; });
-  item(null, 'out', 'Выйти', function(){ store('auth', {}); try{ window.location.reload(); }catch(e){} });
+  item(null, 'out', 'Выйти', function(){ store('auth', {}); try{ localStorage.removeItem('robiz_active_user'); }catch(e){} activeAccount = ''; try{ window.location.reload(); }catch(e){} });
 }
 
 /* ---------- карточки ---------- */
@@ -3842,13 +3846,47 @@ function cleanName(s){
 }
 var loginFails = 0, lockUntil = 0;
 function passErr(t){ $('passErr').textContent = t; }
+var authMode = 'login';
 function syncPassRow(){
   var isA = cleanName($('nameInput').value).toLowerCase() === ADMIN_NAME;
   $('nameErr').textContent = isA ? 'Этот ник зарезервирован.' : '';
-  $('passRow').hidden = true;
+  $('passRow').hidden = false;
   passErr('');
 }
 $('nameInput').addEventListener('input', syncPassRow);
+$('authModeBtn').addEventListener('click', function(){
+  authMode = authMode === 'login' ? 'register' : 'login';
+  $('playBtn').textContent = authMode === 'login' ? 'Войти' : 'Зарегистрироваться';
+  $('authModeBtn').textContent = authMode === 'login' ? 'Создать аккаунт' : 'У меня уже есть аккаунт';
+  $('passInput').value = '';
+  $('passInput').autocomplete = authMode === 'login' ? 'current-password' : 'new-password';
+  $('passErr').textContent = authMode === 'register' ? 'Пароль — минимум 8 символов.' : '';
+});
+function accountDb(){ return store('accounts') || {}; }
+function accountMessage(t){ $('passErr').textContent = t; }
+function authSubmit(){
+  var name = cleanName($('nameInput').value), pass = $('passInput').value;
+  $('nameErr').textContent = '';
+  if(!name){ $('nameErr').textContent = 'Ник: 3–16 символов, буквы, цифры или _.'; return; }
+  if(name.toLowerCase() === ADMIN_NAME){ $('nameErr').textContent = 'Этот ник зарезервирован.'; return; }
+  if(isBanned(name)){ $('nameErr').textContent = 'Этот ник заблокирован.'; return; }
+  if(pass.length < 8){ accountMessage('Пароль должен содержать минимум 8 символов.'); return; }
+  var db = accountDb(), key = name.toLowerCase();
+  if(authMode === 'register'){
+    if(db[key]){ accountMessage('Этот ник уже занят.'); return; }
+    var salt = String(Math.random()).slice(2) + String(Date.now());
+    db[key] = {name:name, salt:salt, hash:sha256('robiz-local|' + salt + '|' + pass)};
+    store('accounts', db);
+  }else{
+    var rec = db[key];
+    if(!rec || rec.hash !== sha256('robiz-local|' + rec.salt + '|' + pass)){ accountMessage('Неверный ник или пароль.'); return; }
+    name = rec.name;
+  }
+  activeAccount = key;
+  try{ localStorage.setItem('robiz_active_user', key); }catch(e){}
+  store('auth', $('remember').checked ? {n:name, a:0} : {});
+  try{ location.reload(); }catch(e){ startGame(true); }
+}
 function startGame(auto){
   var name = cleanName($('nameInput').value) || ('Player' + Math.floor(rand(1000, 9999)));
   var isAdmin = false;
@@ -3876,7 +3914,7 @@ function startGame(auto){
   showHub();
   if(note) setTimeout(function(){ hubToast(note); }, 300);
 }
-$('titleForm').addEventListener('submit', function(e){ e.preventDefault(); startGame(); });
+$('titleForm').addEventListener('submit', function(e){ e.preventDefault(); authSubmit(); });
 
 /* ---------- мультиплеер (канал claude.ai, нужен VPN) ---------- */
 var net = { room:null, st:'off', info:{}, remote:{}, lastSent:'', t:0, seq:0, lastSeq:{}, chatT:{}, hid:false };

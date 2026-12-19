@@ -1950,8 +1950,8 @@ window.addEventListener('keydown', function(e){
 });
 window.addEventListener('keyup', function(e){ keys[e.code] = false; if(e.code === 'Space') jumpHeld = false; });
 window.addEventListener('blur', function(){ keys = {}; jumpHeld = false; downHeld = false; clearJoy(); if(net.room && net.st === 'on') netSend(true); });
-document.addEventListener('visibilitychange', function(){ if(net.room && net.st === 'on') netSend(true); });
-window.addEventListener('focus', function(){ if(net.room && net.st === 'on') netSend(true); });
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible'){ if(net.st !== 'on') netReconnect(); else netSend(true); } });
+window.addEventListener('focus', function(){ if(net.st !== 'on') netReconnect(); else netSend(true); });
 
 function openChatInput(){
   setChatOpen(true);
@@ -4137,6 +4137,18 @@ function netUi(){
   }
   var hb = $('netbadge2'); if(hb){ hb.textContent = el ? el.textContent : ''; hb.className = el ? el.className : ''; }
   if(net.chg){ net.chg = false; if(state === 'hub') hubNetRefresh(); }
+}
+function netReconnect(){
+  if(!robizSupabase || net.reconnecting || net.st === 'on') return;
+  net.reconnecting = true;
+  var old = net.room;
+  net.room = null; net.st = 'wait'; netUi();
+  if(old){ try{ robizSupabase.removeChannel(old).catch(function(){}); }catch(e){} }
+  setTimeout(function(){
+    net.reconnecting = false;
+    if(document.visibilityState === 'hidden') return;
+    netInit();
+  }, 700);
 }
 function netInit(){
   if(!robizSupabase){ net.st='off'; netUi(); return; }

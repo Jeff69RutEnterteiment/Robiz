@@ -4069,10 +4069,10 @@ function netRemoveRemote(id){
   removeActor(a); delete net.remote[id];
 }
 function netSync(){
-  var inPlay = state === 'play' && curGame;
+  var inPlay = state === 'play' && curGame, now = Date.now();
   Object.keys(net.remote).forEach(function(id){
-    var inf = net.info[id];
-    if(!inPlay || !inf || inf.g !== curGame.id){ netRemoveRemote(id); }
+    var inf = net.info[id], seen = net.lastPeerSeen && net.lastPeerSeen[id] || 0;
+    if(!inPlay || (inf && inf.g !== curGame.id) || (!inf && now-seen > 3000)){ netRemoveRemote(id); }
   });
   if(inPlay){
     Object.keys(net.info).forEach(function(id){
@@ -4090,11 +4090,14 @@ function netSync(){
       a.av.group.visible = !inf.d; a.tag.el.style.visibility = inf.d ? 'hidden' : '';
     });
   }
-  netHideBots(Object.keys(net.remote).length > 0 || !!(state === 'play' && curGame && curGame.studio));
+  var peerInGame = Object.keys(net.info).some(function(id){ return net.info[id].g === (curGame && curGame.id); });
+  var recentlySeen = Object.keys(net.lastPeerSeen || {}).some(function(id){ return now-(net.lastPeerSeen[id] || 0) < 3000 && net.remote[id]; });
+  netHideBots(Object.keys(net.remote).length > 0 || peerInGame || recentlySeen || !!(state === 'play' && curGame && curGame.studio));
   updateBoard();
 }
 function netPeers(ch){
   var old = net.info, cur = {};
+  net.lastPeerSeen = net.lastPeerSeen || {};
   (ch.peers || []).forEach(function(p){
     if(p.isMe || p.sameTab) return;
     var pr = p.presence || {};
@@ -4109,13 +4112,14 @@ function netPeers(ch){
       c:clamp(Math.floor(netNum(pr.c,1e6)),0,1e6), st:clamp(Math.floor(netNum(pr.st,9)),0,9), d:pr.d?1:0
     };
     cur[id] = inf;
+    if(inf.g) net.lastPeerSeen[id] = Date.now();
   });
   net.info = cur;
   var sig = Object.keys(cur).map(function(k){ return k + cur[k].name + cur[k].g; }).sort().join('|');
   if(sig !== net.sig){ net.sig = sig; net.chg = true; }
   Object.keys(old).forEach(function(id){
     if(!cur[id]){
-      if(state === 'play' && old[id].g === (curGame && curGame.id)) addMsg(null,null,old[id].name+' вышел из игры',true);
+      if(state === 'play' && old[id].g === (curGame && curGame.id) && Date.now()-(net.lastPeerSeen[id] || 0) > 3000) addMsg(null,null,old[id].name+' вышел из игры',true);
       delete net.lastSeq[id]; delete net.chatT[id];
     }
   });

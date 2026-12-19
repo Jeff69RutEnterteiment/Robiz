@@ -20,3 +20,10 @@ This is an alpha build, not the original final version of Robiz. Some features m
 The public offline build now has local account registration and login. Usernames are unique within this browser profile; passwords are stored as salted PBKDF2 hashes. Each account gets separate local game data.
 
 **Limitations:** these are browser-local accounts, not online accounts. They do not sync between devices or browsers, and clearing site data can remove them. A real shared account system needs a server-side authentication service and database. Do not reuse an important password here.
+
+
+## Secure online accounts and administrator access
+
+A Supabase database/auth schema is provided in [supabase/setup.sql](supabase/setup.sql). It enables row-level security and reserves the admin role for server-controlled `app_metadata`; browser clients cannot promote themselves.
+
+The live website is **not connected to Supabase yet**. To finish that safely, the project owner must create a Supabase project and provide the project URL and public anon/publishable key. Never provide or publish the service-role key or an administrator password. Create the admin user through Supabase Auth, then assign its role using the commented SQL statement in `supabase/setup.sql`.

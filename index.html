@@ -1799,7 +1799,12 @@ function updateBoard(){
     r.appendChild(a); r.appendChild(b); r.appendChild(d); el.appendChild(r);
   }
   row('h', 'Игроки', 'Монеты', 'Этап');
-  var others = actors.filter(function(a){ return a !== P; }).sort(function(x, y){ return y.stats.coins - x.stats.coins; });
+  var seenNames = {}, selfName = netPlayerKey(P && P.name);
+  var others = actors.filter(function(a){
+    var nk = netPlayerKey(a.name);
+    if(a === P || !nk || nk === selfName || seenNames[nk]) return false;
+    seenNames[nk] = true; return true;
+  }).sort(function(x, y){ return y.stats.coins - x.stats.coins; });
   (actors.indexOf(P) >= 0 ? [P] : []).concat(others.slice(0, 9)).forEach(function(a){ row(a === P ? 'me' : '', a.name, String(a.stats.coins), a.stats.stage === 0 ? '—' : a.stats.stage === 4 ? '★' : String(a.stats.stage), a.color, a); });
   if(others.length > 9){ var mr = document.createElement('div'); mr.className = 'row more'; mr.textContent = 'и ещё ' + (others.length - 9) + ' игроков'; el.appendChild(mr); }
 }
@@ -4033,8 +4038,26 @@ function netName(p){
   if(n.toLowerCase() === ADMIN_NAME) n = 'Robiz16_';
   return n;
 }
-function netPeerCount(){ return Object.keys(net.info).length; }
-function netInGame(){ return curGame ? Object.keys(net.info).filter(function(k){ return net.info[k].g === curGame.id; }).length : 0; }
+function netPlayerKey(n){ return String(n || '').trim().toLowerCase(); }
+function netPeerCount(){
+  var seen = {}, self = netPlayerKey(P && P.name), count = 0;
+  Object.keys(net.info).forEach(function(k){
+    var inf = net.info[k], nk = netPlayerKey(inf && inf.name);
+    if(!nk || nk === self || seen[nk]) return;
+    seen[nk] = true; count++;
+  });
+  return count;
+}
+function netInGame(){
+  if(!curGame) return 0;
+  var seen = {}, self = netPlayerKey(P && P.name), count = 0;
+  Object.keys(net.info).forEach(function(k){
+    var inf = net.info[k], nk = netPlayerKey(inf && inf.name);
+    if(!inf || inf.g !== curGame.id || !nk || nk === self || seen[nk]) return;
+    seen[nk] = true; count++;
+  });
+  return count;
+}
 function netHideBots(on){
   if(on === net.hid) return; net.hid = on;
   bots.forEach(function(b){
@@ -4071,7 +4094,7 @@ function netMove(msg){
   var p = msg && msg.payload, id = p && p.id, o = p && p.p;
   if(!id || id === net.peerKey || !o || typeof o.n !== 'string') return;
   var nm = netName(o);
-  if(isBanned(nm)) return;
+  if(isBanned(nm) || netPlayerKey(nm) === netPlayerKey(P && P.name)) return;
   // Multiple tabs/devices using the same game name should render as one player.
   var nameKey = nm.toLowerCase();
   Object.keys(net.info).some(function(existingId){
@@ -4136,7 +4159,7 @@ function netPeers(ch){
     var pr = p.presence || {};
     if(typeof pr.n !== 'string') return;
     var nm = netName(pr);
-    if(isBanned(nm)) return;
+    if(isBanned(nm) || netPlayerKey(nm) === netPlayerKey(P && P.name)) return;
     var id = p.peer;
     var nameKey = nm.toLowerCase();
     if(Object.keys(cur).some(function(k){ return cur[k].name.toLowerCase() === nameKey; })) return;
@@ -4239,7 +4262,7 @@ function netInit(){
 function netTick(dt){
   if(net.room && net.st==='on'){
     net.t -= dt;
-    if(net.t <= 0){ net.t = state==='play' ? 0.05 : 1.5; netSend(false); }
+    if(net.t <= 0){ net.t = state==='play' ? 0.1 : 1.5; netSend(false); }
     net.presT = (net.presT || 0) - dt;
     if(net.presT <= 0){
       net.presT = 0.35;

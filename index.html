@@ -3864,28 +3864,42 @@ $('authModeBtn').addEventListener('click', function(){
 });
 function accountDb(){ return store('accounts') || {}; }
 function accountMessage(t){ $('passErr').textContent = t; }
-function authSubmit(){
+async function accountHash(pass, salt){
+  if(!window.crypto || !crypto.subtle || !window.TextEncoder) throw new Error('Для регистрации откройте игру по HTTPS.');
+  var key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+  var bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:new TextEncoder().encode(salt), iterations:120000, hash:'SHA-256'}, key, 256);
+  return Array.from(new Uint8Array(bits)).map(function(x){ return x.toString(16).padStart(2,'0'); }).join('');
+}
+async function authSubmit(){
   var name = cleanName($('nameInput').value), pass = $('passInput').value;
   $('nameErr').textContent = '';
   if(!name){ $('nameErr').textContent = 'Ник: 3–16 символов, буквы, цифры или _.'; return; }
   if(name.toLowerCase() === ADMIN_NAME){ $('nameErr').textContent = 'Этот ник зарезервирован.'; return; }
   if(isBanned(name)){ $('nameErr').textContent = 'Этот ник заблокирован.'; return; }
   if(pass.length < 8){ accountMessage('Пароль должен содержать минимум 8 символов.'); return; }
-  var db = accountDb(), key = name.toLowerCase();
-  if(authMode === 'register'){
-    if(db[key]){ accountMessage('Этот ник уже занят.'); return; }
-    var salt = String(Math.random()).slice(2) + String(Date.now());
-    db[key] = {name:name, salt:salt, hash:sha256('robiz-local|' + salt + '|' + pass)};
-    store('accounts', db);
-  }else{
-    var rec = db[key];
-    if(!rec || rec.hash !== sha256('robiz-local|' + rec.salt + '|' + pass)){ accountMessage('Неверный ник или пароль.'); return; }
-    name = rec.name;
+  $('playBtn').disabled = true;
+  try{
+    var db = accountDb(), key = name.toLowerCase();
+    if(authMode === 'register'){
+      if(db[key]){ accountMessage('Этот ник уже занят.'); return; }
+      var bytes = new Uint8Array(16); crypto.getRandomValues(bytes);
+      var salt = Array.from(bytes).map(function(x){ return x.toString(16).padStart(2,'0'); }).join('');
+      db[key] = {name:name, salt:salt, hash:await accountHash(pass, salt)};
+      store('accounts', db);
+    }else{
+      var rec = db[key];
+      if(!rec || rec.hash !== await accountHash(pass, rec.salt)){ accountMessage('Неверный ник или пароль.'); return; }
+      name = rec.name;
+    }
+    activeAccount = key;
+    try{ localStorage.setItem('robiz_active_user', key); }catch(e){}
+    store('auth', $('remember').checked ? {n:name, a:0} : {});
+    location.reload();
+  }catch(err){
+    accountMessage(err && err.message ? err.message : 'Не удалось выполнить вход.');
+  }finally{
+    $('playBtn').disabled = false;
   }
-  activeAccount = key;
-  try{ localStorage.setItem('robiz_active_user', key); }catch(e){}
-  store('auth', $('remember').checked ? {n:name, a:0} : {});
-  try{ location.reload(); }catch(e){ startGame(true); }
 }
 function startGame(auto){
   var name = cleanName($('nameInput').value) || ('Player' + Math.floor(rand(1000, 9999)));

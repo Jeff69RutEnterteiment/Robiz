@@ -2463,7 +2463,7 @@ function guardBan(code, text){
   try{ sessionStorage.setItem('rbz_g', String(until)); }catch(e){}
   try{ localStorage.removeItem('robiz_cheats'); }catch(e){}
   if(net.room){
-    try{ net.room.presence({ n:null, l:null, g:null, x:null, y:null, z:null, f:null, s:null, a:null, e:null, c:null, st:null, d:null, m:null }).catch(function(){}); }catch(e){}
+    try{ net.room.untrack(); robizSupabase.removeChannel(net.room); }catch(e){}
     net.room = null;
   }
   stLeave(); stUnloadPlay();
@@ -4018,16 +4018,16 @@ function netPayload(){
   return o;
 }
 function netSend(force){
-  if(!net.room) return;
+  if(!net.room || net.st !== 'on') return;
   var o = netPayload(), key = JSON.stringify(o);
   if(!force && key === net.lastSent) return;
   net.lastSent = key;
-  try{ net.room.presence(o).catch(function(){}); }catch(e){}
+  try{ net.room.track(o).catch(function(){}); }catch(e){}
 }
 function netChat(text){
-  if(!net.room) return;
+  if(!net.room || net.st !== 'on') return;
   net.seq++;
-  try{ net.room.presence({ m:{ i:net.seq, t:text } }).catch(function(){}); }catch(e){}
+  try{ net.room.send({ type:'broadcast', event:'chat', payload:{ i:net.seq, t:String(text || '').slice(0,140) } }).catch(function(){}); }catch(e){}
 }
 function netRemoveRemote(id){
   var a = net.remote[id]; if(!a) return;
@@ -4068,37 +4068,23 @@ function netPeers(ch){
     if(isBanned(nm)) return;
     var id = p.peer;
     var inf = {
-      name:nm, look:netLook(pr.l), g:typeof pr.g === 'string' ? pr.g.slice(0, 40) : '',
-      x:netNum(pr.x, 3000), y:netNum(pr.y, 3000), z:netNum(pr.z, 3000), f:netNum(pr.f, 100), s:clamp(netNum(pr.s, 3), 0, 3), a:pr.a ? 1 : 0,
-      e:(pr.e === 'wave' || pr.e === 'dance') ? pr.e : '', c:clamp(Math.floor(netNum(pr.c, 1e6)), 0, 1e6), st:clamp(Math.floor(netNum(pr.st, 9)), 0, 9), d:pr.d ? 1 : 0
+      name:nm, look:netLook(pr.l), g:typeof pr.g === 'string' ? pr.g.slice(0,40) : '',
+      x:netNum(pr.x,3000), y:netNum(pr.y,3000), z:netNum(pr.z,3000), f:netNum(pr.f,100),
+      s:clamp(netNum(pr.s,3),0,3), a:pr.a?1:0, e:(pr.e==='wave'||pr.e==='dance')?pr.e:'',
+      c:clamp(Math.floor(netNum(pr.c,1e6)),0,1e6), st:clamp(Math.floor(netNum(pr.st,9)),0,9), d:pr.d?1:0
     };
     cur[id] = inf;
-    var m = pr.m, ok = m && typeof m === 'object' && typeof m.t === 'string' && typeof m.i === 'number';
-    if(net.lastSeq[id] === undefined){ net.lastSeq[id] = ok ? m.i : 0; }
-    else if(ok){
-      if(m.i !== net.lastSeq[id]){
-        net.lastSeq[id] = m.i;
-        var nowt = performance.now();
-        if(nowt - (net.chatT[id] || 0) > 500){
-          net.chatT[id] = nowt;
-          var txt = filterText(m.t.slice(0, 140));
-          var ra = net.remote[id];
-          if(ra && state === 'play' && txt){ say(ra, txt); }
-        }
-      }
-    }
   });
   net.info = cur;
   var sig = Object.keys(cur).map(function(k){ return k + cur[k].name + cur[k].g; }).sort().join('|');
   if(sig !== net.sig){ net.sig = sig; net.chg = true; }
   Object.keys(old).forEach(function(id){
     if(!cur[id]){
-      if(state === 'play' && old[id].g === (curGame && curGame.id)) addMsg(null, null, old[id].name + ' вышел из игры', true);
+      if(state === 'play' && old[id].g === (curGame && curGame.id)) addMsg(null,null,old[id].name+' вышел из игры',true);
       delete net.lastSeq[id]; delete net.chatT[id];
     }
   });
-  netSync();
-  netUi();
+  netSync(); netUi();
 }
 function netUi(){
   var n = netPeerCount() + 1;
@@ -4112,31 +4098,55 @@ function netUi(){
   if(net.chg){ net.chg = false; if(state === 'hub') hubNetRefresh(); }
 }
 function netInit(){
-  net.st = 'wait'; netUi();
-  var cl = window.claude;
-  if(!cl || typeof cl.use !== 'function'){ net.st = 'off'; netUi(); return; }
-  var done = false;
-  cl.use('room').then(function(r){
-    done = true;
-    if(!r){ net.st = 'off'; netUi(); return; }
-    net.room = r; net.st = r.connected() ? 'on' : 'wait';
-    r.onConnection(function(c){ net.st = c ? 'on' : 'wait'; if(c) netSend(true); netUi(); });
-    r.onPeers(netPeers);
-    netPeers({ peers:r.peers() });
-    netSend(true); netUi();
-  }, function(){ net.st = 'off'; netUi(); });
+  if(!robizSupabase){ net.st='off'; netUi(); return; }
+  net.st='wait'; netUi();
+  try{
+    var key = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('p'+Date.now()+Math.random().toString(36).slice(2));
+    var ch = robizSupabase.channel('robiz-world', { config:{ presence:{ key:key }, broadcast:{ self:false } } });
+    net.room = ch;
+    ch.on('presence', { event:'sync' }, function(){
+      var state = ch.presenceState(), peers=[];
+      Object.keys(state).forEach(function(id){
+        (state[id] || []).forEach(function(pr){
+          peers.push({ peer:id, presence:pr, isMe:id===key });
+        });
+      });
+      netPeers({ peers:peers });
+    });
+    ch.on('broadcast', { event:'chat' }, function(msg){
+      var p=msg && msg.payload;
+      if(!p || typeof p.t!=='string') return;
+      var id=msg.sender || 'remote';
+      var nowt=performance.now();
+      if(nowt-(net.chatT[id]||0)<500) return;
+      net.chatT[id]=nowt;
+      var txt=filterText(p.t.slice(0,140));
+      var ra=net.remote[id];
+      if(ra && state==='play' && txt) say(ra,txt);
+    });
+    ch.subscribe(function(status){
+      if(status==='SUBSCRIBED'){
+        net.st='on'; netSend(true); netUi();
+      }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+        net.st='off'; netUi();
+      }
+    });
+  }catch(e){ net.room=null; net.st='off'; netUi(); }
 }
 function netTick(dt){
-  if(net.room){
+  if(net.room && net.st==='on'){
     net.t -= dt;
-    if(net.t <= 0){ net.t = state === 'play' ? 0.12 : 1.5; netSend(false); }
+    if(net.t <= 0){ net.t = state==='play' ? 0.18 : 1.5; netSend(false); }
   }
   Object.keys(net.remote).forEach(function(id){
-    var a = net.remote[id];
-    a.pos.x += (a.tp.x - a.pos.x) * Math.min(1, dt*10); a.pos.y += (a.tp.y - a.pos.y) * Math.min(1, dt*10); a.pos.z += (a.tp.z - a.pos.z) * Math.min(1, dt*10);
+    var a=net.remote[id];
+    a.pos.x+=(a.tp.x-a.pos.x)*Math.min(1,dt*10);
+    a.pos.y+=(a.tp.y-a.pos.y)*Math.min(1,dt*10);
+    a.pos.z+=(a.tp.z-a.pos.z)*Math.min(1,dt*10);
   });
 }
 
+/* ---------- Robiz Studio: редактор ---------- */
 /* ---------- Robiz Studio: редактор ---------- */
 ICONS.tool = '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.3-.6-.6-2.3z"/>';
 var ST_PAL = ['#2d7de0','#c4281c','#3fcf6b','#f5c542','#ff8a3d','#c06bff','#37c8c0','#ffffff','#9aa4b2','#4a4f5a','#7a4a24','#ff66b2'];

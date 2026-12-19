@@ -617,6 +617,8 @@ textarea.stsel,.stcode{height:auto;padding:10px 12px;resize:vertical;font-size:1
   <form class="card" id="titleForm" autocomplete="off">
     <label for="nameInput">Ваше имя в игре</label>
     <input id="nameInput" type="text" maxlength="16" spellcheck="false" autocapitalize="off" aria-label="Ваше имя в игре">
+    <label for="emailInput">Электронная почта</label>
+    <input id="emailInput" type="email" maxlength="254" autocomplete="email" spellcheck="false" aria-label="Электронная почта">
     <p id="nameErr" role="alert"></p>
     <div id="passRow">
       <label for="passInput">Пароль аккаунта</label>
@@ -635,6 +637,7 @@ textarea.stsel,.stcode{height:auto;padding:10px 12px;resize:vertical;font-size:1
 
 <div id="fatal" hidden><p id="fatalmsg"></p></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /**
  * @license
@@ -701,7 +704,11 @@ function sha256(s){
   return H.map(function(x){ return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
 }
 
-var ADMIN_NAME = 'robiz16', ADMIN_HASH = ''; // Reserved name; admin login is disabled in this public offline build.
+var ADMIN_NAME = 'robiz16'; // Зарезервированный ник администратора.
+var ROBIZ_SUPABASE_URL = 'https://xodevcjckxlyfdzpwnvg-supabase.co';
+var ROBIZ_SUPABASE_KEY = 'sb_publishable_MqZ8Q-gx5Ago6sezFFUCdA_olv9X9tR';
+var robizSupabase = window.supabase && window.supabase.createClient(ROBIZ_SUPABASE_URL, ROBIZ_SUPABASE_KEY);
+var robizUser = null, robizIsAdmin = false;
 var adm = { fly:false, god:false, speed:1, jump:1, grav:1, sd:[70, 120, 50] };
 var downHeld = false;
 function mulberry(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
@@ -3851,7 +3858,7 @@ function passErr(t){ $('passErr').textContent = t; }
 var authMode = 'login';
 function syncPassRow(){
   var isA = cleanName($('nameInput').value).toLowerCase() === ADMIN_NAME;
-  $('nameErr').textContent = isA ? 'Этот ник зарезервирован.' : '';
+  $('nameErr').textContent = authMode === 'register' && isA ? 'Этот ник зарезервирован.' : '';
   $('passRow').hidden = false;
   passErr('');
 }
@@ -3862,41 +3869,62 @@ $('authModeBtn').addEventListener('click', function(){
   $('authModeBtn').textContent = authMode === 'login' ? 'Создать аккаунт' : 'У меня уже есть аккаунт';
   $('passInput').value = '';
   $('passInput').autocomplete = authMode === 'login' ? 'current-password' : 'new-password';
-  $('passErr').textContent = authMode === 'register' ? 'Пароль — минимум 8 символов.' : '';
+  $('nameInput').parentElement.querySelector('label[for="nameInput"]').textContent = authMode === 'login' ? 'Ваш ник (заполняется после входа)' : 'Желаемый ник в игре';
+  $('passErr').textContent = authMode === 'register' ? 'Укажите почту и пароль минимум 8 символов.' : '';
 });
-function accountDb(){ return store('accounts') || {}; }
 function accountMessage(t){ $('passErr').textContent = t; }
-async function accountHash(pass, salt){
-  if(!window.crypto || !crypto.subtle || !window.TextEncoder) throw new Error('Для регистрации откройте игру по HTTPS.');
-  var key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
-  var bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:new TextEncoder().encode(salt), iterations:120000, hash:'SHA-256'}, key, 256);
-  return Array.from(new Uint8Array(bits)).map(function(x){ return x.toString(16).padStart(2,'0'); }).join('');
+async function robizLoadProfile(user, preferredName){
+  var q = await robizSupabase.from('robiz_profiles').select('nickname').eq('user_id', user.id).maybeSingle();
+  if(q.error) throw q.error;
+  var admin = !!(user.app_metadata && user.app_metadata.role === 'admin');
+  var nickname = q.data && q.data.nickname;
+  if(!nickname){
+    nickname = admin ? ADMIN_NAME : cleanName(preferredName || (user.user_metadata && user.user_metadata.nickname) || '');
+    if(!nickname) throw new Error('В профиле не найден ник. Выйдите и зарегистрируйтесь заново.');
+    var ins = await robizSupabase.from('robiz_profiles').insert({user_id:user.id,nickname:nickname});
+    if(ins.error) throw ins.error;
+  }
+  if(!admin && nickname.toLowerCase() === ADMIN_NAME) throw new Error('Этот ник зарезервирован.');
+  return {nickname:nickname, admin:admin};
 }
 async function authSubmit(){
-  var name = cleanName($('nameInput').value), pass = $('passInput').value;
+  if(!robizSupabase){ accountMessage('Не удалось загрузить модуль авторизации. Обновите страницу.'); return; }
+  var name = cleanName($('nameInput').value), email = String($('emailInput').value || '').trim().toLowerCase(), pass = $('passInput').value;
   $('nameErr').textContent = '';
-  if(!name){ $('nameErr').textContent = 'Ник: 3–16 символов, буквы, цифры или _.'; return; }
-  if(name.toLowerCase() === ADMIN_NAME){ $('nameErr').textContent = 'Этот ник зарезервирован.'; return; }
-  if(isBanned(name)){ $('nameErr').textContent = 'Этот ник заблокирован.'; return; }
+  if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ accountMessage('Введите действующую электронную почту.'); return; }
   if(pass.length < 8){ accountMessage('Пароль должен содержать минимум 8 символов.'); return; }
+  if(authMode === 'register'){
+    if(!name){ $('nameErr').textContent = 'Ник: 3–16 символов, буквы, цифры или _.'; return; }
+    if(name.toLowerCase() === ADMIN_NAME){ $('nameErr').textContent = 'Этот ник зарезервирован.'; return; }
+    if(isBanned(name)){ $('nameErr').textContent = 'Этот ник заблокирован.'; return; }
+  }
   $('playBtn').disabled = true;
   try{
-    var db = accountDb(), key = name.toLowerCase();
     if(authMode === 'register'){
-      if(db[key]){ accountMessage('Этот ник уже занят.'); return; }
-      var bytes = new Uint8Array(16); crypto.getRandomValues(bytes);
-      var salt = Array.from(bytes).map(function(x){ return x.toString(16).padStart(2,'0'); }).join('');
-      db[key] = {name:name, salt:salt, hash:await accountHash(pass, salt)};
-      store('accounts', db);
+      var signup = await robizSupabase.auth.signUp({email:email,password:pass,options:{data:{nickname:name}}});
+      if(signup.error) throw signup.error;
+      if(!signup.data.session){
+        accountMessage('Аккаунт создан. Подтверди почту по письму от Supabase, затем войди.');
+        authMode = 'login';
+        $('playBtn').textContent = 'Войти';
+        $('authModeBtn').textContent = 'Создать аккаунт';
+        return;
+      }
+      robizUser = signup.data.user;
     }else{
-      var rec = db[key];
-      if(!rec || rec.hash !== await accountHash(pass, rec.salt)){ accountMessage('Неверный ник или пароль.'); return; }
-      name = rec.name;
+      var signin = await robizSupabase.auth.signInWithPassword({email:email,password:pass});
+      if(signin.error) throw signin.error;
+      robizUser = signin.data.user;
     }
-    activeAccount = key;
-    try{ localStorage.setItem('robiz_active_user', key); }catch(e){}
-    store('auth', $('remember').checked ? {n:name, a:0} : {});
-    location.reload();
+    var profile = await robizLoadProfile(robizUser, name);
+    robizIsAdmin = profile.admin;
+    if(!robizIsAdmin && isBanned(profile.nickname)) throw new Error('Этот аккаунт заблокирован.');
+    $('nameInput').value = profile.nickname;
+    activeAccount = profile.nickname.toLowerCase();
+    try{ localStorage.setItem('robiz_active_user', activeAccount); }catch(e){}
+    store('name', profile.nickname);
+    store('auth', {});
+    startGame(true);
   }catch(err){
     accountMessage(err && err.message ? err.message : 'Не удалось выполнить вход.');
   }finally{
@@ -3905,10 +3933,10 @@ async function authSubmit(){
 }
 function startGame(auto){
   var name = cleanName($('nameInput').value) || ('Player' + Math.floor(rand(1000, 9999)));
-  var isAdmin = false;
+  var isAdmin = !!(robizUser && robizIsAdmin);
   $('nameErr').textContent = '';
   if(name.toLowerCase() !== ADMIN_NAME && isBanned(name)){ $('nameErr').textContent = 'Аккаунт «' + name + '» заблокирован администратором.'; return; }
-  if(name.toLowerCase() === ADMIN_NAME){
+  if(name.toLowerCase() === ADMIN_NAME && !isAdmin){
     $('nameErr').textContent = 'Этот ник зарезервирован.';
     $('passInput').value = '';
     return;
@@ -3926,7 +3954,7 @@ function startGame(auto){
   if(!isAdmin && dev.credits[low]){ var cr = dev.credits[low]; delete dev.credits[low]; devSave(); earn(cr, 'credit'); note = (cr > 0 ? 'Вам начислено ' + cr + ' робуксов от администрации' : 'С вас списано ' + (-cr) + ' робуксов администрацией'); }
   updateBalance();
   var rem = $('remember');
-  store('auth', (auto || !rem || rem.checked) ? { n:name, a:isAdmin ? sha256('robiz-remember|' + ADMIN_HASH) : 0 } : {});
+  store('auth', {});
   showHub();
   if(note) setTimeout(function(){ hubToast(note); }, 300);
 }
@@ -4989,11 +5017,19 @@ $('banAdmin').addEventListener('click', function(){ clearInterval(guard.timer); 
 if(guardActive()) guardShow();
 requestAnimationFrame(frame);
 (function(){
-  var a = store('auth');
-  if(!a || !a.n || guardActive()) return;
-  var nm = cleanName(a.n); if(!nm) return;
-  if(nm.toLowerCase() === ADMIN_NAME && a.a !== sha256('robiz-remember|' + ADMIN_HASH)){ store('auth', {}); return; }
-  $('nameInput').value = nm; syncPassRow(); startGame(true);
+  if(robizSupabase){
+    robizSupabase.auth.getSession().then(async function(result){
+      var session = result && result.data && result.data.session;
+      if(!session || guardActive()) return;
+      try{
+        robizUser = session.user;
+        var profile = await robizLoadProfile(robizUser, '');
+        robizIsAdmin = profile.admin;
+        $('nameInput').value = profile.nickname;
+        startGame(true);
+      }catch(err){ accountMessage(err.message || 'Не удалось восстановить сессию.'); }
+    }).catch(function(){ accountMessage('Не удалось проверить сессию. Войдите заново.'); });
+  }
 })();
 };
 </script>

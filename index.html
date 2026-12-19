@@ -3975,7 +3975,7 @@ function startGame(auto){
 $('titleForm').addEventListener('submit', function(e){ e.preventDefault(); authSubmit(); });
 
 /* ---------- мультиплеер (канал claude.ai, нужен VPN) ---------- */
-var net = { room:null, st:'off', info:{}, remote:{}, lastSent:'', t:0, seq:0, lastSeq:{}, chatT:{}, hid:false };
+var net = { room:null, peerKey:'', st:'off', info:{}, remote:{}, lastSent:'', t:0, seq:0, lastSeq:{}, chatT:{}, hid:false };
 var NET_HATS = ['none','cap','tophat','crown','beanie','party','viking','witch'];
 var NET_FACES = ['smile','wink','shades','angry','shocked','tongue'];
 var NET_PATS = ['camo','heart','plaid','star','stripes','suit'];
@@ -4027,7 +4027,7 @@ function netSend(force){
 function netChat(text){
   if(!net.room || net.st !== 'on') return;
   net.seq++;
-  try{ net.room.send({ type:'broadcast', event:'chat', payload:{ i:net.seq, t:String(text || '').slice(0,140) } }).catch(function(){}); }catch(e){}
+  try{ net.room.send({ type:'broadcast', event:'chat', payload:{ id:net.peerKey, i:net.seq, t:String(text || '').slice(0,140) } }).catch(function(){}); }catch(e){}
 }
 function netRemoveRemote(id){
   var a = net.remote[id]; if(!a) return;
@@ -4103,7 +4103,7 @@ function netInit(){
   try{
     var key = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('p'+Date.now()+Math.random().toString(36).slice(2));
     var ch = robizSupabase.channel('robiz-world', { config:{ presence:{ key:key }, broadcast:{ self:false } } });
-    net.room = ch;
+    net.peerKey = key; net.room = ch;
     ch.on('presence', { event:'sync' }, function(){
       var state = ch.presenceState(), peers=[];
       Object.keys(state).forEach(function(id){
@@ -4116,7 +4116,7 @@ function netInit(){
     ch.on('broadcast', { event:'chat' }, function(msg){
       var p=msg && msg.payload;
       if(!p || typeof p.t!=='string') return;
-      var id=msg.sender || 'remote';
+      var id=(typeof p.id==='string' && p.id) ? p.id : 'remote';
       var nowt=performance.now();
       if(nowt-(net.chatT[id]||0)<500) return;
       net.chatT[id]=nowt;

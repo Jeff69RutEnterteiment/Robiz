@@ -4072,6 +4072,15 @@ function netMove(msg){
   if(!id || id === net.peerKey || !o || typeof o.n !== 'string') return;
   var nm = netName(o);
   if(isBanned(nm)) return;
+  // Multiple tabs/devices using the same game name should render as one player.
+  var nameKey = nm.toLowerCase();
+  Object.keys(net.info).some(function(existingId){
+    if(existingId !== id && net.info[existingId] && net.info[existingId].name.toLowerCase() === nameKey){
+      id = existingId;
+      return true;
+    }
+    return false;
+  });
   var inf = {
     name:nm, look:netLook(o.l), g:typeof o.g === 'string' ? o.g.slice(0,40) : '',
     x:netNum(o.x,3000), y:netNum(o.y,3000), z:netNum(o.z,3000), f:netNum(o.f,100),
@@ -4129,6 +4138,8 @@ function netPeers(ch){
     var nm = netName(pr);
     if(isBanned(nm)) return;
     var id = p.peer;
+    var nameKey = nm.toLowerCase();
+    if(Object.keys(cur).some(function(k){ return cur[k].name.toLowerCase() === nameKey; })) return;
     var inf = {
       name:nm, look:netLook(pr.l), g:typeof pr.g === 'string' ? pr.g.slice(0,40) : '',
       x:netNum(pr.x,3000), y:netNum(pr.y,3000), z:netNum(pr.z,3000), f:netNum(pr.f,100),
@@ -4228,7 +4239,7 @@ function netInit(){
 function netTick(dt){
   if(net.room && net.st==='on'){
     net.t -= dt;
-    if(net.t <= 0){ net.t = state==='play' ? 0.18 : 1.5; netSend(false); }
+    if(net.t <= 0){ net.t = state==='play' ? 0.05 : 1.5; netSend(false); }
     net.presT = (net.presT || 0) - dt;
     if(net.presT <= 0){
       net.presT = 0.35;
@@ -4245,7 +4256,7 @@ function netTick(dt){
   }
   Object.keys(net.remote).forEach(function(id){
     var a=net.remote[id];
-    a.pos.x+=(a.tp.x-a.pos.x)*Math.min(1,dt*10);
+    a.pos.x+=(a.tp.x-a.pos.x)*Math.min(1,dt*14);
     a.pos.y+=(a.tp.y-a.pos.y)*Math.min(1,dt*10);
     a.pos.z+=(a.tp.z-a.pos.z)*Math.min(1,dt*10);
   });

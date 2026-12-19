@@ -4138,9 +4138,24 @@ function netUi(){
   var hb = $('netbadge2'); if(hb){ hb.textContent = el ? el.textContent : ''; hb.className = el ? el.className : ''; }
   if(net.chg){ net.chg = false; if(state === 'hub') hubNetRefresh(); }
 }
+function netScheduleRetry(ch){
+  if(ch && net.room !== ch) return;
+  var old = net.room;
+  net.room = null; net.st = 'wait'; netUi();
+  if(old){ try{ robizSupabase.removeChannel(old).catch(function(){}); }catch(e){} }
+  if(net.retryTimer) clearTimeout(net.retryTimer);
+  net.retryDelay = Math.min(net.retryDelay || 1200, 12000);
+  var delay = net.retryDelay;
+  net.retryDelay = Math.min(delay * 2, 12000);
+  net.retryTimer = setTimeout(function(){
+    net.retryTimer = 0;
+    if(document.visibilityState !== 'hidden' && net.st !== 'on') netInit();
+  }, delay);
+}
 function netReconnect(){
   if(!robizSupabase || net.reconnecting || net.st === 'on') return;
   net.reconnecting = true;
+  if(net.retryTimer){ clearTimeout(net.retryTimer); net.retryTimer = 0; }
   var old = net.room;
   net.room = null; net.st = 'wait'; netUi();
   if(old){ try{ robizSupabase.removeChannel(old).catch(function(){}); }catch(e){} }
@@ -4178,13 +4193,14 @@ function netInit(){
       if(ra && state==='play' && txt) say(ra,txt);
     });
     ch.subscribe(function(status){
+      if(net.room !== ch) return;
       if(status==='SUBSCRIBED'){
-        net.st='on'; netSend(true); netUi();
+        net.st='on'; net.retryDelay=1200; net.lastSent=''; netSend(true); netUi();
       }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
-        net.st='off'; netUi();
+        netScheduleRetry(ch);
       }
     });
-  }catch(e){ net.room=null; net.st='off'; netUi(); }
+  }catch(e){ netScheduleRetry(net.room); }
 }
 function netTick(dt){
   if(net.room && net.st==='on'){

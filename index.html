@@ -4172,6 +4172,19 @@ function netTick(dt){
   if(net.room && net.st==='on'){
     net.t -= dt;
     if(net.t <= 0){ net.t = state==='play' ? 0.18 : 1.5; netSend(false); }
+    net.presT = (net.presT || 0) - dt;
+    if(net.presT <= 0){
+      net.presT = 0.35;
+      try{
+        var ps = net.room.presenceState(), peers=[];
+        Object.keys(ps).forEach(function(id){
+          (ps[id] || []).forEach(function(pr){
+            peers.push({ peer:id, presence:pr, isMe:id===net.peerKey });
+          });
+        });
+        netPeers({ peers:peers });
+      }catch(e){}
+    }
   }
   Object.keys(net.remote).forEach(function(id){
     var a=net.remote[id];

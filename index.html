@@ -1752,11 +1752,8 @@ function botsRespond(text){
   var near = bots.filter(function(b){ var dx = b.pos.x - P.pos.x, dz = b.pos.z - P.pos.z; return actors.indexOf(b) >= 0 && dx*dx + dz*dz < 3600; });
   var pool = near.length >= 2 ? near : bots;
   var cands = pool.slice().sort(function(){ return Math.random() - 0.5; }).slice(0, Math.random() < 0.6 ? 1 : 3);
-  var reply = null;
-  for(var i=0;i<BOT_REPLIES.length;i++) if(BOT_REPLIES[i][0].test(text)){ reply = BOT_REPLIES[i][1]; break; }
-  reply = reply || BOT_DEFAULT;
   cands.forEach(function(bot, idx){
-    setTimeout(function(){ if(state === 'play' && actors.indexOf(bot) >= 0) say(bot, pick(reply)); }, rand(1200, 2800) + idx*1600);
+    setTimeout(function(){ if(state === 'play' && actors.indexOf(bot) >= 0) say(bot, botFallback(text, bot)); }, rand(1200, 2800) + idx*1600);
   });
 }
 function usedNames(){ return bots.map(function(a){ return a.name; }).concat(actors.map(function(a){ return a.name; })); }
@@ -2157,9 +2154,26 @@ function botRules(a){
   return t;
 }
 function botFallback(text, a){
-  if(a && a.bot && botPersona(a).rude) return pick(['отстань','не до тебя','чё надо?','сам иди','ага, щас','блин, отвали']);
-  for(var i=0;i<BOT_REPLIES.length;i++) if(BOT_REPLIES[i][0].test(text)) return pick(BOT_REPLIES[i][1]);
-  return pick(BOT_DEFAULT);
+  var raw = String(text || '').trim(), t = raw.toLowerCase().replace(/ё/g, 'е');
+  var ps = a && a.bot ? botPersona(a) : null, rude = !!(ps && ps.rude);
+  var name = P && P.name ? P.name : 'друг';
+  var who = a && a.name ? a.name : 'я';
+  var choose = function(nice, sharp){ return pick(rude ? (sharp || nice) : nice); };
+  if(/^(привет|прив|здравствуй|здравствуйте|хай|ку|hello|hi)\\b/i.test(t)) return choose(['Привет, ' + name + '! Как настроение?','О, привет! Чем займёмся?','Здорово! Уже исследовал этот мир?'],['О, опять ты, ' + name + '. Чего хотел?','Ку. Ну, рассказывай.']);
+  if(/как тебя зовут|кто ты|ты кто|как зовут/.test(t)) return choose(['Я ' + who + '! Просто гуляю по Robiz.','Я ' + who + ', местный житель Robiz. А ты ' + name + '?'],['Я ' + who + '. А ты допрос устраиваешь?']);
+  if(/ты (человек|живой|ии|искусственный интеллект)|ты настоящий/.test(t)) return choose(['Я игровой бот с ИИ-диалогами. Рад пообщаться!','Я бот Robiz, но поболтать могу 🙂'],['Я бот. Удивлён?']);
+  if(/как дела|как ты|как жизнь|что нового/.test(t)) return choose(['Всё отлично, исследую карту. А у тебя как?','Нормально! Думаю, куда отправиться дальше.','Всё хорошо. Уже успел собрать монеты?'],['Да нормально. Не отвлекай от приключений.']);
+  if(/спасибо|благодарю|спс/.test(t)) return choose(['Пожалуйста! Обращайся 🙂','Не за что, рад помочь!','Всегда пожалуйста!'],['Ага, не за что.']);
+  if(/пока|до свидан|увидимся|мне пора/.test(t)) return choose(['Пока, ' + name + '! Увидимся в Robiz!','Давай, хорошей игры!'],['Ну давай.']);
+  if(/груст|плохо|обидно|устал|скучно/.test(t)) return choose(['Не грусти! Давай прогуляемся или попробуем пройти оби.','Понимаю. Может, немного отвлечёмся и поищем монеты?'],['Бывает. Может, сменим тему?']);
+  if(/что делать|куда идти|помоги|как пройти|где оби|оби|лав/.test(t)) return choose(['Попробуй оби справа от спавна: там три контрольные точки.','Можно пройти оби, поискать монеты или заглянуть в Robiz Studio.','Загляни в Coin Rush — нужно собрать как можно больше монет за 90 секунд.'],['Оби справа от спавна. Только не падай.']);
+  if(/монет|coin rush/.test(t)) return choose(['Монеты можно собирать на платформах. В Coin Rush есть ограничение по времени!','Я коплю монеты на новый образ. А ты?'],['Монеты ищи на платформах, что тут непонятного?']);
+  if(/друж|друз|поиграем|вместе/.test(t)) return choose(['Давай дружить! В Robiz веселее вместе.','Конечно! Куда отправимся?'],['Может быть. Сначала покажи, как играешь.']);
+  if(/робиз студио|studio|плейс|строить/.test(t)) return choose(['В Robiz Studio можно строить собственные места из блоков.','Я бы построил огромный парк с секретными комнатами!'],['В Studio строй что хочешь.']);
+  if(/люблю тебя|ты классн|ты лучший/.test(t)) return choose(['Спасибо, очень приятно! Ты тоже классный собеседник.','Ха, спасибо! Рад быть полезным.'],['Ну, это я и так знаю 🙂']);
+  for(var i=0;i<BOT_REPLIES.length;i++) if(BOT_REPLIES[i][0].test(t)) return choose(BOT_REPLIES[i][1], ['Сам посмотри','Не знаю, погугли… хотя интернета тут нет','Хм, может быть.']);
+  if(/\\?$/.test(raw)) return choose(['Интересный вопрос! А ты сам как думаешь?','Хм, дай подумать… Может, стоит проверить это в игре?','Не уверен, но можем разобраться вместе.'],['Без понятия.']);
+  return choose(['Ха, понял тебя. Расскажи подробнее!','Интересно! А что было дальше?','Согласен. Кстати, ты уже был в лесу?','Я как раз об этом думал.','Звучит здорово!','Ага! Давай ещё поболтаем.'],['Ясно. И что дальше?','Ну допустим.','Хм, ладно.']);
 }
 function cleanReply(t){ return filterText(String(t || '')).replace(/^["«]+|["»]+$/g, '').slice(0, 260); }
 var AI_PERM = { not_granted:1, sampling_disabled:1, not_declared:1, capability_disabled:1, capability_removed:1 };
@@ -2176,8 +2190,8 @@ function botAsk(a, text, onText, od){
   }, function(e){
     var code = (e && e.code) || 'upstream_error';
     if(code === 'cancelled') return { text:null, cancelled:true };
-    if(AI_PERM[code]){ AI.sample = null; return { text:od ? orderFallback(a, od) : botFallback(text, a), fb:true }; }
-    return { text:null, err:code === 'rate_limited' ? 'Слишком много запросов, подождите немного.' : 'Бот не смог ответить, попробуйте ещё раз.' };
+    if(AI_PERM[code]) AI.sample = null;
+    return { text:od ? orderFallback(a, od) : botFallback(text, a), fb:true };
   });
 }
 function chatAsk(a, msg){

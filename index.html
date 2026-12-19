@@ -2706,6 +2706,39 @@ function stClean(pl){
   });
   return o;
 }
+var robizPublicPlaces = [], robizPlacePoll = null, robizPlaceLoading = false;
+async function robizLoadPublishedPlaces(){
+  if(!robizSupabase || robizPlaceLoading) return;
+  robizPlaceLoading = true;
+  try{
+    var q = await robizSupabase.from('robiz_places').select('place_id,owner_id,title,payload,updated_at').order('updated_at', { ascending:false }).limit(100);
+    if(q.error) throw q.error;
+    robizPublicPlaces = (q.data || []).map(function(row){
+      var pl = stClean(row.payload || {}); if(!pl) return null;
+      pl.id = row.place_id; pl.title = stText(row.title || pl.title, 28) || pl.title;
+      pl.author = stText(pl.author || 'Игрок', 16); pl.published = true; pl.owner_id = row.owner_id;
+      pl.updated = row.updated_at ? new Date(row.updated_at).getTime() : pl.updated;
+      return pl;
+    }).filter(Boolean);
+    rebuildGames();
+    if(state === 'hub' && hubPage && ['games','home','search','game'].indexOf(hubPage.name) >= 0) renderPage(false);
+  }catch(e){ console.warn('Robiz public places:', e && e.message || e); }
+  finally{ robizPlaceLoading = false; }
+}
+async function robizPublishPlace(pl){
+  if(!robizSupabase || !robizUser){ stToast('Войди в аккаунт, чтобы опубликовать плейс'); return; }
+  stSaveNow(true);
+  var payload = JSON.parse(JSON.stringify(pl)); payload.author = P.name;
+  var q = await robizSupabase.from('robiz_places').upsert({ place_id:pl.id, owner_id:robizUser.id, title:pl.title, payload:payload, updated_at:new Date().toISOString() }, { onConflict:'place_id' });
+  if(q.error){ stToast('Не удалось опубликовать: ' + q.error.message); return; }
+  await robizLoadPublishedPlaces(); stToast('Плейс опубликован для всех игроков'); renderPage(false);
+}
+async function robizUnpublishPlace(pl){
+  if(!robizSupabase || !robizUser){ stToast('Сначала войди в аккаунт'); return; }
+  var q = await robizSupabase.from('robiz_places').delete().eq('place_id',pl.id).eq('owner_id',robizUser.id);
+  if(q.error){ stToast('Не удалось снять публикацию: ' + q.error.message); return; }
+  await robizLoadPublishedPlaces(); stToast('Плейс снят с публикации'); renderPage(false);
+}
 var stData = (function(){
   var d = store('studio');
   var list = (d && Array.isArray(d.places)) ? d.places : [];
@@ -2720,7 +2753,7 @@ function stGame(pl){
     desc:pl.desc || 'Место, созданное в Robiz Studio.', author:pl.author, parts:pl.parts.length, place:pl,
     mods:{ grav:pl.grav, speed:pl.speed, jump:pl.jump * (pl.grav > 1 ? Math.sqrt(pl.grav) : 1) } };
 }
-function stGames(){ return stData.places.map(stGame); }
+function stGames(){ var own = stData.places.map(stGame), ids = stData.places.map(function(p){ return p.id; }); return own.concat(robizPublicPlaces.filter(function(p){ return ids.indexOf(p.id) < 0; }).map(stGame)); }
 function stDeleteById(id){
   stData.places = stData.places.filter(function(p){ return p.id !== id; });
   store('studio', { places:stData.places });
@@ -3933,6 +3966,8 @@ async function authSubmit(){
     var profile = await robizLoadProfile(robizUser, authMode === 'register' ? name : '');
     robizIsAdmin = profile.admin;
     if(!robizIsAdmin && isBanned(profile.nickname)) throw new Error('Этот аккаунт заблокирован.');
+    await robizLoadPublishedPlaces();
+    if(!robizPlacePoll) robizPlacePoll = setInterval(robizLoadPublishedPlaces, 25000);
     $('nameInput').value = profile.nickname;
     activeAccount = profile.nickname.toLowerCase();
     try{ localStorage.setItem('robiz_active_user', activeAccount); }catch(e){}
@@ -4806,6 +4841,8 @@ function pageStudio(pg){
   var mine = stData.places.slice().sort(function(a, b){ return b.updated - a.updated; });
   var list = h('div', { class:'sec' });
   mine.forEach(function(pl){
+    var published = robizPublicPlaces.some(function(x){ return x.id === pl.id && robizUser && x.owner_id === robizUser.id; });
+    var pub = h('button', { class:'btn ' + (published ? 'sm' : 'green sm'), type:'button', onclick:function(){ robizPublishPlace(pl); } }, [published ? 'Обновить публикацию' : 'Опубликовать']);
     var del = h('button', { class:'btn red sm', type:'button', 'aria-label':'Удалить место', onclick:function(){
       if(!del.getAttribute('data-arm')){ del.setAttribute('data-arm', '1'); del.textContent = 'Точно?'; setTimeout(function(){ del.removeAttribute('data-arm'); del.textContent = '✕'; }, 3000); return; }
       stDeleteById(pl.id); save.recent = save.recent.filter(function(x){ return x !== pl.id; }); persist(); rebuildGames(); renderPage(false);
@@ -4816,12 +4853,31 @@ function pageStudio(pg){
       h('div', { class:'ba' }, [
         h('button', { class:'btn sm', type:'button', onclick:function(){ stOpen(pl.id); } }, ['Изменить']),
         h('button', { class:'btn green sm', type:'button', onclick:function(){ st.testing = false; enterGame(pl.id); } }, ['Играть']),
-        del
+        pub, del
       ])
     ]));
   });
   if(!mine.length) list.appendChild(h('div', { class:'emp', text:'У вас пока нет мест. Выберите шаблон выше.' }));
   pg.appendChild(h('section', { class:'sec' }, [ secHead('Мои места (' + mine.length + ')'), list ]));
+  var community = robizPublicPlaces.slice().sort(function(a,b){ return b.updated-a.updated; });
+  var shared = h('div', { class:'sec' });
+  community.forEach(function(pl){
+    var minePublished = !!(robizUser && pl.owner_id === robizUser.id);
+    shared.appendChild(h('div', { class:'card stplace' }, [
+      h('div', { class:'stthumb' }, [ h('img', { src:pl.thumb || shots.town || '', alt:'' }) ]),
+      h('div', { class:'t' }, [ h('b', { text:pl.title }), h('small', { text:'Автор: ' + (pl.author || 'Игрок') + ' · ' + pl.parts.length + ' деталей' }) ]),
+      h('div', { class:'ba' }, [
+        h('button', { class:'btn green sm', type:'button', onclick:function(){ st.testing = false; enterGame(pl.id); } }, ['Играть']),
+        minePublished ? h('button', { class:'btn red sm', type:'button', onclick:function(){ robizUnpublishPlace(pl); } }, ['Снять']) : h('button', { class:'btn sm', type:'button', onclick:function(){
+          if(stData.places.length >= 30){ hubToast('Максимум 30 своих мест.'); return; }
+          var copy = stClean(JSON.parse(JSON.stringify(pl))); copy.id = 'st_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); copy.author = P.name; copy.created = Date.now(); copy.updated = Date.now();
+          stData.places.unshift(copy); stPersist(); rebuildGames(); renderPage(false); hubToast('Копия добавлена в Robiz Studio');
+        } }, ['Копировать'])
+      ])
+    ]));
+  });
+  if(!community.length) shared.appendChild(h('div', { class:'emp', text:'Пока никто не опубликовал плейсы. Опубликуй свой первым!' }));
+  pg.appendChild(h('section', { class:'sec' }, [ secHead('Плейсы сообщества (' + community.length + ')'), shared ]));
   var ta = h('textarea', { class:'field stcode', rows:'3', placeholder:'Вставьте код места от друга (ROBIZ1.…)', 'aria-label':'Код места' });
   var msg = h('div', { class:'sthint', text:'' });
   pg.appendChild(h('section', { class:'card' }, [
@@ -4833,7 +4889,7 @@ function pageStudio(pg){
       ta.value = ''; renderPage(false); hubToast('Место «' + pl.title + '» добавлено');
     } }, ['Импортировать']), msg ])
   ]));
-  pg.appendChild(h('div', { class:'sthint', text:'Места хранятся на этом устройстве. Чтобы показать другу, отправьте ему код места (в редакторе: вкладка «Место»).' }));
+  pg.appendChild(h('div', { class:'sthint', text:'Черновики хранятся на этом устройстве. Нажми «Опубликовать», чтобы плейс появился у всех игроков. Для публикации нужен аккаунт Robiz.' }));
 }
 function stBanner(){
   return h('button', { class:'card stbanner', type:'button', onclick:function(){ go('studio'); } }, [

@@ -695,7 +695,7 @@ function sha256(s){
   return H.map(function(x){ return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
 }
 
-var ADMIN_NAME = '__admin_disabled__', ADMIN_HASH = '';
+var ADMIN_NAME = 'robiz16', ADMIN_HASH = ''; // Reserved name; admin login is disabled in this public offline build.
 var adm = { fly:false, god:false, speed:1, jump:1, grav:1, sd:[70, 120, 50] };
 var downHeld = false;
 function mulberry(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
@@ -3844,9 +3844,9 @@ var loginFails = 0, lockUntil = 0;
 function passErr(t){ $('passErr').textContent = t; }
 function syncPassRow(){
   var isA = cleanName($('nameInput').value).toLowerCase() === ADMIN_NAME;
-  $('nameErr').textContent = '';
-  $('passRow').hidden = !isA;
-  if(!isA) passErr('');
+  $('nameErr').textContent = isA ? 'Этот ник зарезервирован.' : '';
+  $('passRow').hidden = true;
+  passErr('');
 }
 $('nameInput').addEventListener('input', syncPassRow);
 function startGame(auto){
@@ -3855,16 +3855,9 @@ function startGame(auto){
   $('nameErr').textContent = '';
   if(name.toLowerCase() !== ADMIN_NAME && isBanned(name)){ $('nameErr').textContent = 'Аккаунт «' + name + '» заблокирован администратором.'; return; }
   if(name.toLowerCase() === ADMIN_NAME){
-    var wait = Math.ceil((lockUntil - performance.now()) / 1000);
-    if(wait > 0){ passErr('Слишком много попыток. Подождите ' + wait + ' с.'); return; }
-    if(!auto && sha256('robiz|' + $('passInput').value) !== ADMIN_HASH){
-      loginFails++;
-      if(loginFails >= 5){ lockUntil = performance.now() + 30000; loginFails = 0; passErr('Неверный пароль. Вход заблокирован на 30 секунд.'); }
-      else passErr('Неверный пароль.');
-      $('passInput').select();
-      return;
-    }
-    isAdmin = true; name = 'Robiz16';
+    $('nameErr').textContent = 'Этот ник зарезервирован.';
+    $('passInput').value = '';
+    return;
   }
   $('passInput').value = '';
   if(!isAdmin && guardActive()){ guardShow(); return; }

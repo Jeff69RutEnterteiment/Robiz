@@ -4160,15 +4160,28 @@ function netPeers(ch){
     if(typeof pr.n !== 'string') return;
     var nm = netName(pr);
     if(isBanned(nm) || netPlayerKey(nm) === netPlayerKey(P && P.name)) return;
-    var id = p.peer;
-    var nameKey = nm.toLowerCase();
-    if(Object.keys(cur).some(function(k){ return cur[k].name.toLowerCase() === nameKey; })) return;
+    var nameKey = netPlayerKey(nm);
+    if(Object.keys(cur).some(function(k){ return netPlayerKey(cur[k].name) === nameKey; })) return;
+    // Keep one stable local key for this player across Presence snapshots and movement broadcasts.
+    var id = p.peer, previousId = null;
+    Object.keys(old).some(function(k){
+      if(netPlayerKey(old[k] && old[k].name) === nameKey){ previousId = k; return true; }
+      return false;
+    });
+    if(previousId) id = previousId;
     var inf = {
       name:nm, look:netLook(pr.l), g:typeof pr.g === 'string' ? pr.g.slice(0,40) : '',
       x:netNum(pr.x,3000), y:netNum(pr.y,3000), z:netNum(pr.z,3000), f:netNum(pr.f,100),
       s:clamp(netNum(pr.s,3),0,3), a:pr.a?1:0, e:(pr.e==='wave'||pr.e==='dance')?pr.e:'',
       c:clamp(Math.floor(netNum(pr.c,1e6)),0,1e6), st:clamp(Math.floor(netNum(pr.st,9)),0,9), d:pr.d?1:0
     };
+    // Presence is a heartbeat; retain fresher coordinates received by Broadcast.
+    if(previousId && Date.now()-(net.lastPeerSeen[previousId] || 0) < 5000){
+      var fresh = old[previousId];
+      inf.x=fresh.x; inf.y=fresh.y; inf.z=fresh.z; inf.f=fresh.f;
+      inf.s=fresh.s; inf.a=fresh.a; inf.e=fresh.e; inf.c=fresh.c; inf.st=fresh.st; inf.d=fresh.d;
+      if(fresh.g) inf.g=fresh.g;
+    }
     cur[id] = inf;
     if(inf.g) net.lastPeerSeen[id] = Date.now();
   });

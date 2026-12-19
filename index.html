@@ -4012,7 +4012,7 @@ function startGame(auto){
 $('titleForm').addEventListener('submit', function(e){ e.preventDefault(); authSubmit(); });
 
 /* ---------- мультиплеер (канал claude.ai, нужен VPN) ---------- */
-var net = { room:null, peerKey:'', st:'off', info:{}, remote:{}, lastSent:'', t:0, seq:0, lastSeq:{}, chatT:{}, hid:false };
+var net = { room:null, peerKey:'', st:'off', info:{}, remote:{}, lastSent:'', t:0, seq:0, lastSeq:{}, chatT:{}, hid:false, presTrackT:0 };
 var NET_HATS = ['none','cap','tophat','crown','beanie','party','viking','witch'];
 var NET_FACES = ['smile','wink','shades','angry','shocked','tongue'];
 var NET_PATS = ['camo','heart','plaid','star','stripes','suit'];
@@ -4059,7 +4059,29 @@ function netSend(force){
   var o = netPayload(), key = JSON.stringify(o);
   if(!force && key === net.lastSent) return;
   net.lastSent = key;
-  try{ net.room.track(o).catch(function(){}); }catch(e){}
+  // Broadcast position updates frequently; Presence is kept for discovery/heartbeat.
+  try{ net.room.send({ type:'broadcast', event:'move', payload:{ id:net.peerKey, p:o } }).catch(function(){}); }catch(e){}
+  net.presTrackT = (net.presTrackT || 0) - (net.t || 0);
+  if(force || net.presTrackT <= 0){
+    net.presTrackT = 1;
+    try{ net.room.track(o).catch(function(){}); }catch(e){}
+  }
+}
+function netMove(msg){
+  var p = msg && msg.payload, id = p && p.id, o = p && p.p;
+  if(!id || id === net.peerKey || !o || typeof o.n !== 'string') return;
+  var nm = netName(o);
+  if(isBanned(nm)) return;
+  var inf = {
+    name:nm, look:netLook(o.l), g:typeof o.g === 'string' ? o.g.slice(0,40) : '',
+    x:netNum(o.x,3000), y:netNum(o.y,3000), z:netNum(o.z,3000), f:netNum(o.f,100),
+    s:clamp(netNum(o.s,3),0,3), a:o.a?1:0, e:(o.e==='wave'||o.e==='dance')?o.e:'',
+    c:clamp(Math.floor(netNum(o.c,1e6)),0,1e6), st:clamp(Math.floor(netNum(o.st,9)),0,9), d:o.d?1:0
+  };
+  net.info[id] = inf;
+  net.lastPeerSeen = net.lastPeerSeen || {};
+  if(inf.g) net.lastPeerSeen[id] = Date.now();
+  netSync();
 }
 function netChat(text){
   if(!net.room || net.st !== 'on') return;
@@ -4181,6 +4203,7 @@ function netInit(){
       });
       netPeers({ peers:peers });
     });
+    ch.on('broadcast', { event:'move' }, netMove);
     ch.on('broadcast', { event:'chat' }, function(msg){
       var p=msg && msg.payload;
       if(!p || typeof p.t!=='string') return;

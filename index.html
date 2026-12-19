@@ -2924,7 +2924,7 @@ function buildSide(){
   item('wheel', 'wheel', 'Колесо удачи');
   s.appendChild(h('div', { class:'shead', text:'Аккаунт' }));
   item(null, 'gear', 'Настройки', function(){ closeSide(); toggleMenu(true); setTab('settings'); $('tab-game').hidden = true; });
-  item(null, 'out', 'Выйти', function(){ store('auth', {}); try{ localStorage.removeItem('robiz_active_user'); }catch(e){} activeAccount = ''; try{ window.location.reload(); }catch(e){} });
+  item(null, 'out', 'Выйти', async function(){ try{ if(robizSupabase) { var signedOut = await robizSupabase.auth.signOut({scope:'local'}); if(signedOut && signedOut.error) throw signedOut.error; } robizUser = null; robizIsAdmin = false; activeAccount = ''; store('auth', {}); try{ localStorage.removeItem('robiz_active_user'); }catch(e){} window.location.reload(); }catch(err){ alert('Не удалось выйти из аккаунта: ' + (err && err.message ? err.message : 'ошибка авторизации')); } });
 }
 
 /* ---------- карточки ---------- */

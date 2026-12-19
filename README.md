@@ -13,3 +13,10 @@ The game includes local NPC bots and saves supported settings/progress in the br
 ## Important
 
 This is an alpha build, not the original final version of Robiz. Some features may be incomplete or behave differently from the original hosted game. The administrator login from the source build has been disabled in this public copy.
+
+
+## Accounts
+
+The public offline build now has local account registration and login. Usernames are unique within this browser profile; passwords are stored as salted PBKDF2 hashes. Each account gets separate local game data.
+
+**Limitations:** these are browser-local accounts, not online accounts. They do not sync between devices or browsers, and clearing site data can remove them. A real shared account system needs a server-side authentication service and database. Do not reuse an important password here.

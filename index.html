@@ -4156,7 +4156,8 @@ function netMove(msg){
     name:nm, look:netLook(o.l), g:typeof o.g === 'string' ? o.g.slice(0,40) : '',
     x:netNum(o.x,3000), y:netNum(o.y,3000), z:netNum(o.z,3000), f:netNum(o.f,100),
     s:clamp(netNum(o.s,3),0,3), a:o.a?1:0, e:(o.e==='wave'||o.e==='dance')?o.e:'',
-    c:clamp(Math.floor(netNum(o.c,1e6)),0,1e6), st:clamp(Math.floor(netNum(o.st,9)),0,9), d:o.d?1:0
+    c:clamp(Math.floor(netNum(o.c,1e6)),0,1e6), st:clamp(Math.floor(netNum(o.st,9)),0,9), d:o.d?1:0,
+    _moveAt:Date.now()
   };
   net.info[id] = inf;
   net.lastPeerSeen = net.lastPeerSeen || {};
@@ -4228,6 +4229,13 @@ function netPeers(ch){
       s:clamp(netNum(pr.s,3),0,3), a:pr.a?1:0, e:(pr.e==='wave'||pr.e==='dance')?pr.e:'',
       c:clamp(Math.floor(netNum(pr.c,1e6)),0,1e6), st:clamp(Math.floor(netNum(pr.st,9)),0,9), d:pr.d?1:0
     };
+    // Presence refreshes less often than movement broadcasts. Keep the newer
+    // broadcast coordinates instead of replacing them with stale Presence data.
+    var prev = old[id];
+    if(prev && netPlayerKey(prev.name) === netPlayerKey(inf.name) && prev._moveAt && Date.now()-prev._moveAt < 3000){
+      ['x','y','z','f','s','a','e','c','st','d','g'].forEach(function(k){ inf[k] = prev[k]; });
+      inf._moveAt = prev._moveAt;
+    }
     cur[id] = inf;
     if(inf.g) net.lastPeerSeen[id] = Date.now();
   });
@@ -4321,7 +4329,7 @@ function netInit(){
 function netTick(dt){
   if(net.room && net.st==='on'){
     net.t -= dt;
-    if(net.t <= 0){ net.t = state==='play' ? 0.075 : 1.5; netSend(false); }
+    if(net.t <= 0){ net.t = state==='play' ? 0.05 : 1.5; netSend(false); }
     net.presT = (net.presT || 0) - dt;
     if(net.presT <= 0){
       net.presT = 0.35;
@@ -4338,9 +4346,9 @@ function netTick(dt){
   }
   Object.keys(net.remote).forEach(function(id){
     var a=net.remote[id];
-    a.pos.x+=(a.tp.x-a.pos.x)*Math.min(1,dt*14);
-    a.pos.y+=(a.tp.y-a.pos.y)*Math.min(1,dt*10);
-    a.pos.z+=(a.tp.z-a.pos.z)*Math.min(1,dt*10);
+    a.pos.x+=(a.tp.x-a.pos.x)*Math.min(1,dt*20);
+    a.pos.y+=(a.tp.y-a.pos.y)*Math.min(1,dt*16);
+    a.pos.z+=(a.tp.z-a.pos.z)*Math.min(1,dt*20);
   });
 }
 

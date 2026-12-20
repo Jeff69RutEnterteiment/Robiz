@@ -4173,14 +4173,25 @@ function netRemoveRemote(id){
   removeActor(a); delete net.remote[id];
 }
 function netSync(){
-  var inPlay = state === 'play' && curGame, now = Date.now();
+  var inPlay = state === 'play' && curGame, now = Date.now(), seenNames = {};
   Object.keys(net.remote).forEach(function(id){
     var inf = net.info[id], seen = net.lastPeerSeen && net.lastPeerSeen[id] || 0;
     if(!inPlay || (inf && inf.g !== curGame.id) || (!inf && now-seen > 30000)){ netRemoveRemote(id); }
   });
   if(inPlay){
     Object.keys(net.info).forEach(function(id){
-      var inf = net.info[id]; if(inf.g !== curGame.id) return;
+      var inf = net.info[id]; if(!inf || inf.g !== curGame.id) return;
+      var nk = netPlayerKey(inf.name);
+      if(!nk || nk === netPlayerKey(P && P.name)) return;
+      // Presence and movement broadcasts can briefly report the same user under
+      // different session IDs. Keep only one remote actor for each game nickname.
+      if(seenNames[nk]){
+        netRemoveRemote(id);
+        delete net.info[id];
+        if(net.lastPeerSeen) delete net.lastPeerSeen[id];
+        return;
+      }
+      seenNames[nk] = id;
       var a = net.remote[id];
       if(!a || a.name !== inf.name){
         if(a) netRemoveRemote(id);
@@ -4194,7 +4205,7 @@ function netSync(){
       a.av.group.visible = !inf.d; a.tag.el.style.visibility = inf.d ? 'hidden' : '';
     });
   }
-  var peerInGame = Object.keys(net.info).some(function(id){ return net.info[id].g === (curGame && curGame.id); });
+  var peerInGame = Object.keys(net.info).some(function(id){ return net.info[id] && net.info[id].g === (curGame && curGame.id); });
   var recentlySeen = Object.keys(net.lastPeerSeen || {}).some(function(id){ return now-(net.lastPeerSeen[id] || 0) < 30000 && net.remote[id]; });
   netHideBots(Object.keys(net.remote).length > 0 || peerInGame || recentlySeen || !!(state === 'play' && curGame && curGame.studio));
   updateBoard();
@@ -4310,7 +4321,7 @@ function netInit(){
 function netTick(dt){
   if(net.room && net.st==='on'){
     net.t -= dt;
-    if(net.t <= 0){ net.t = state==='play' ? 0.1 : 1.5; netSend(false); }
+    if(net.t <= 0){ net.t = state==='play' ? 0.075 : 1.5; netSend(false); }
     net.presT = (net.presT || 0) - dt;
     if(net.presT <= 0){
       net.presT = 0.35;

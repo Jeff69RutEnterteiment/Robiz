@@ -628,6 +628,7 @@ textarea.stsel,.stcode{height:auto;padding:10px 12px;resize:vertical;font-size:1
     <label class="remember" for="remember"><input type="checkbox" id="remember" checked> Запомнить меня на этом устройстве</label>
     <button class="play" type="submit" id="playBtn">Войти</button>
     <button type="button" class="play" id="authModeBtn" style="margin-top:8px;background:#526078">Создать аккаунт</button>
+    <button type="button" id="forgotPassBtn" style="display:block;margin:10px auto 0;background:none;border:0;color:#8abaff;text-decoration:underline;cursor:pointer">Забыли пароль?</button>
   </form>
   <div class="how">
     <div><b>Компьютер:</b> WASD, пробел, правая кнопка мыши</div>
@@ -636,6 +637,15 @@ textarea.stsel,.stcode{height:auto;padding:10px 12px;resize:vertical;font-size:1
 </div>
 
 <div id="fatal" hidden><p id="fatalmsg"></p></div>
+<div id="robizRecovery" hidden style="position:fixed;inset:0;z-index:100000;background:#101827ee;display:flex;align-items:center;justify-content:center;padding:20px">
+  <form id="robizRecoveryForm" style="width:min(420px,100%);background:#202c40;color:#fff;border-radius:16px;padding:24px;box-shadow:0 12px 50px #0008">
+    <h2 style="margin:0 0 10px">Новый пароль Robiz</h2>
+    <p style="color:#c7d2e3">Придумайте новый пароль для своего аккаунта.</p>
+    <input id="robizNewPass" type="password" minlength="8" maxlength="64" autocomplete="new-password" placeholder="Новый пароль" required style="box-sizing:border-box;width:100%;padding:13px;border-radius:8px;border:1px solid #71819a;background:#111b2b;color:white">
+    <p id="robizRecoveryMsg" role="status" style="min-height:22px"></p>
+    <button id="robizRecoverySave" type="submit" style="width:100%;padding:13px;border:0;border-radius:8px;background:#3286ed;color:white;font-weight:700;cursor:pointer">Сохранить пароль</button>
+  </form>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -4015,6 +4025,44 @@ function startGame(auto){
   if(note) setTimeout(function(){ hubToast(note); }, 300);
 }
 $('titleForm').addEventListener('submit', function(e){ e.preventDefault(); authSubmit(); });
+$('forgotPassBtn').addEventListener('click', async function(){
+  var email = String($('emailInput').value || '').trim().toLowerCase();
+  if(!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){
+    accountMessage('Сначала укажите почту аккаунта, затем нажмите «Забыли пароль?» .'); return;
+  }
+  var b = $('forgotPassBtn'); b.disabled = true;
+  try{
+    var sent = await robizSupabase.auth.resetPasswordForEmail(email, {redirectTo:window.location.origin + window.location.pathname});
+    if(sent.error) throw sent.error;
+    accountMessage('Если аккаунт с этой почтой существует, письмо для сброса пароля отправлено. Проверьте входящие и спам.');
+  }catch(err){
+    accountMessage(err && err.message ? err.message : 'Не удалось отправить письмо для сброса пароля.');
+  }finally{ b.disabled = false; }
+});
+$('robizRecoveryForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  var pass = $('robizNewPass').value;
+  if(pass.length < 8){ $('robizRecoveryMsg').textContent = 'Пароль должен содержать минимум 8 символов.'; return; }
+  var b = $('robizRecoverySave'); b.disabled = true; $('robizRecoveryMsg').textContent = 'Сохраняем…';
+  try{
+    var changed = await robizSupabase.auth.updateUser({password:pass});
+    if(changed.error) throw changed.error;
+    $('robizNewPass').value = '';
+    $('robizRecoveryMsg').textContent = 'Пароль изменён. Теперь можно войти в Robiz с новым паролем.';
+    setTimeout(function(){ $('robizRecovery').hidden = true; }, 1800);
+  }catch(err){
+    $('robizRecoveryMsg').textContent = err && err.message ? err.message : 'Не удалось изменить пароль.';
+  }finally{ b.disabled = false; }
+});
+if(robizSupabase){
+  robizSupabase.auth.onAuthStateChange(function(event){
+    if(event === 'PASSWORD_RECOVERY'){
+      $('robizRecovery').hidden = false;
+      $('robizRecoveryMsg').textContent = '';
+      $('robizNewPass').value = '';
+    }
+  });
+}
 
 /* ---------- мультиплеер (канал claude.ai, нужен VPN) ---------- */
 var net = { room:null, peerKey:'', st:'off', info:{}, remote:{}, lastSent:'', t:0, seq:0, lastSeq:{}, chatT:{}, hid:false, presTrackT:0 };

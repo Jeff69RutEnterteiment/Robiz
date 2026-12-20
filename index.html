@@ -4027,7 +4027,7 @@ function startGame(auto){
 $('titleForm').addEventListener('submit', function(e){ e.preventDefault(); authSubmit(); });
 $('forgotPassBtn').addEventListener('click', async function(){
   var email = String($('emailInput').value || '').trim().toLowerCase();
-  if(!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){
+  if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
     accountMessage('Сначала укажите почту аккаунта, затем нажмите «Забыли пароль?» .'); return;
   }
   var b = $('forgotPassBtn'); b.disabled = true;

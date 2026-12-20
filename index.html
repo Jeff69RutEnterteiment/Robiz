@@ -4143,15 +4143,10 @@ function netMove(msg){
   if(!id || id === net.peerKey || !o || typeof o.n !== 'string') return;
   var nm = netName(o);
   if(isBanned(nm) || netPlayerKey(nm) === netPlayerKey(P && P.name)) return;
-  // Multiple tabs/devices using the same game name should render as one player.
-  var nameKey = nm.toLowerCase();
-  Object.keys(net.info).some(function(existingId){
-    if(existingId !== id && net.info[existingId] && net.info[existingId].name.toLowerCase() === nameKey){
-      id = existingId;
-      return true;
-    }
-    return false;
-  });
+  // Use the normalized nickname as the stable local identity. Presence and
+  // Broadcast may expose different session IDs for the same player.
+  var nameKey = netPlayerKey(nm);
+  id = 'name:' + nameKey;
   var inf = {
     name:nm, look:netLook(o.l), g:typeof o.g === 'string' ? o.g.slice(0,40) : '',
     x:netNum(o.x,3000), y:netNum(o.y,3000), z:netNum(o.z,3000), f:netNum(o.f,100),
@@ -4220,9 +4215,10 @@ function netPeers(ch){
     if(typeof pr.n !== 'string') return;
     var nm = netName(pr);
     if(isBanned(nm) || netPlayerKey(nm) === netPlayerKey(P && P.name)) return;
-    var id = p.peer;
-    var nameKey = nm.toLowerCase();
-    if(Object.keys(cur).some(function(k){ return cur[k].name.toLowerCase() === nameKey; })) return;
+    // Collapse every device/tab with this nickname onto one local player key.
+    var nameKey = netPlayerKey(nm);
+    var id = 'name:' + nameKey;
+    if(cur[id]) return;
     var inf = {
       name:nm, look:netLook(pr.l), g:typeof pr.g === 'string' ? pr.g.slice(0,40) : '',
       x:netNum(pr.x,3000), y:netNum(pr.y,3000), z:netNum(pr.z,3000), f:netNum(pr.f,100),

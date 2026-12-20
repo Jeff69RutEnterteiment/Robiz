@@ -2469,9 +2469,9 @@ function guardBan(code, text){
   try{ document.cookie = 'rbz_g=' + until + '; max-age=172800; path=/; SameSite=Lax'; }catch(e){}
   try{ sessionStorage.setItem('rbz_g', String(until)); }catch(e){}
   try{ localStorage.removeItem('robiz_cheats'); }catch(e){}
-  if(net.room){
-    try{ net.room.untrack(); robizSupabase.removeChannel(net.room); }catch(e){}
-    net.room = null;
+  if(net.photonClient){
+    try{ net.photonClient.dispose(); }catch(e){}
+    net.photonClient = null; net.room = null; net.st = 'off';
   }
   stLeave(); stUnloadPlay();
   guardShow();
@@ -4017,7 +4017,7 @@ function startGame(auto){
 $('titleForm').addEventListener('submit', function(e){ e.preventDefault(); authSubmit(); });
 
 /* ---------- мультиплеер (канал claude.ai, нужен VPN) ---------- */
-var net = { room:null, peerKey:'', st:'off', info:{}, remote:{}, lastSent:'', t:0, seq:0, lastSeq:{}, chatT:{}, hid:false, presTrackT:0 };
+var net = { room:null, photonClient:null, photonConnecting:false, photonWaiting:false, peerKey:'', st:'off', info:{}, remote:{}, lastSent:'', t:0, seq:0, lastSeq:{}, chatT:{}, hid:false, presTrackT:0 };
 var NET_HATS = ['none','cap','tophat','crown','beanie','party','viking','witch'];
 var NET_FACES = ['smile','wink','shades','angry','shocked','tongue'];
 var NET_PATS = ['camo','heart','plaid','star','stripes','suit'];
@@ -4078,19 +4078,13 @@ function netPayload(){
   return o;
 }
 function netSend(force){
-  if(!net.room || net.st !== 'on') return;
+  var client = net.photonClient;
+  if(!client || net.st !== 'on' || !client.room) return;
   var o = netPayload(), key = JSON.stringify(o);
   if(!force && key === net.lastSent) return;
   net.lastSent = key;
-  // Broadcast position updates frequently; Presence is kept for discovery/heartbeat.
-  try{ net.room.send({ type:'broadcast', event:'move', payload:{ id:net.peerKey, p:o } }).catch(function(){}); }catch(e){}
-  net.presTrackT = (net.presTrackT || 0) - (net.t || 0);
-  if(force || net.presTrackT <= 0){
-    net.presTrackT = 1;
-    try{ net.room.track(o).catch(function(){}); }catch(e){}
-  }
-}
-function netMove(msg){
+  try{ client.sendEvent(1, o); }catch(e){}
+}function netMove(msg){
   var p = msg && msg.payload, id = p && p.id, o = p && p.p;
   if(!id || id === net.peerKey || !o || typeof o.n !== 'string') return;
   var nm = netName(o);
@@ -4116,11 +4110,11 @@ function netMove(msg){
   netSync();
 }
 function netChat(text){
-  if(!net.room || net.st !== 'on') return;
+  var client = net.photonClient;
+  if(!client || net.st !== 'on' || !client.room) return;
   net.seq++;
-  try{ net.room.send({ type:'broadcast', event:'chat', payload:{ id:net.peerKey, i:net.seq, t:String(text || '').slice(0,140) } }).catch(function(){}); }catch(e){}
-}
-function netRemoveRemote(id){
+  try{ client.sendEvent(2, { i:net.seq, t:String(text || '').slice(0,140) }); }catch(e){}
+}function netRemoveRemote(id){
   var a = net.remote[id]; if(!a) return;
   removeActor(a); delete net.remote[id];
 }
@@ -4207,88 +4201,108 @@ function netUi(){
   var hb = $('netbadge2'); if(hb){ hb.textContent = el ? el.textContent : ''; hb.className = el ? el.className : ''; }
   if(net.chg){ net.chg = false; if(state === 'hub') hubNetRefresh(); }
 }
-function netScheduleRetry(ch){
-  if(ch && net.room !== ch) return;
-  var old = net.room;
-  net.room = null; net.st = 'wait'; netUi();
-  if(old){ try{ robizSupabase.removeChannel(old).catch(function(){}); }catch(e){} }
+function netScheduleRetry(){
+  var old = net.photonClient;
+  net.photonClient = null; net.room = null; net.st = 'wait'; netUi();
+  if(old){ try{ old.dispose(); }catch(e){} }
   if(net.retryTimer) clearTimeout(net.retryTimer);
-  net.retryDelay = Math.min(net.retryDelay || 1200, 12000);
+  net.retryDelay = Math.min(net.retryDelay || 1500, 12000);
   var delay = net.retryDelay;
   net.retryDelay = Math.min(delay * 2, 12000);
   net.retryTimer = setTimeout(function(){
     net.retryTimer = 0;
     if(document.visibilityState !== 'hidden' && net.st !== 'on') netInit();
   }, delay);
-}
-function netReconnect(){
-  if(!robizSupabase || net.reconnecting || net.st === 'on') return;
+}function netReconnect(){
+  if(net.reconnecting || net.st === 'on') return;
   net.reconnecting = true;
   if(net.retryTimer){ clearTimeout(net.retryTimer); net.retryTimer = 0; }
-  var old = net.room;
-  net.room = null; net.st = 'wait'; netUi();
-  if(old){ try{ robizSupabase.removeChannel(old).catch(function(){}); }catch(e){} }
+  var old = net.photonClient;
+  net.photonClient = null; net.room = null; net.st = 'wait'; netUi();
+  if(old){ try{ old.dispose(); }catch(e){} }
   setTimeout(function(){
     net.reconnecting = false;
     if(document.visibilityState === 'hidden') return;
     netInit();
   }, 700);
+}function netInit(){
+  if(net.photonClient || net.photonConnecting) return;
+  net.st = 'wait'; netUi();
+  if(!window.__robizPhotonCreateClient){
+    if(!net.photonWaiting){
+      net.photonWaiting = true;
+      window.addEventListener('robiz-photon-ready', function(){
+        net.photonWaiting = false;
+        if(!net.photonClient && net.st !== 'on') netInit();
+      }, { once:true });
+      window.addEventListener('robiz-photon-load-error', function(){
+        net.photonWaiting = false; net.st = 'off'; netUi();
+        addMsg(null,null,'Не удалось загрузить Photon SDK. Проверьте подключение к интернету.',true);
+      }, { once:true });
+    }
+    return;
+  }
+  netPhotonConnect();
 }
-function netInit(){
-  if(!robizSupabase){ net.st='off'; netUi(); return; }
-  net.st='wait'; netUi();
+async function netPhotonConnect(){
+  if(net.photonConnecting || net.photonClient) return;
+  net.photonConnecting = true; net.st = 'wait'; netUi();
   try{
-    var key = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('p'+Date.now()+Math.random().toString(36).slice(2));
-    var ch = robizSupabase.channel('robiz-world', { config:{ presence:{ key:key }, broadcast:{ self:false } } });
-    net.peerKey = key; net.room = ch;
-    ch.on('presence', { event:'sync' }, function(){
-      var state = ch.presenceState(), peers=[];
-      Object.keys(state).forEach(function(id){
-        (state[id] || []).forEach(function(pr){
-          peers.push({ peer:id, presence:pr, isMe:id===key });
-        });
-      });
-      netPeers({ peers:peers });
+    var client = await window.__robizPhotonCreateClient({
+      appId:'c01acca3-c17f-4637-9f79-fe529857ecc4',
+      appVersion:'1.0',
+      wasm:{ url:'https://cdn.jsdelivr.net/npm/@photonengine/realtime-core@6.0.3/realtimecore.wasm' }
     });
-    ch.on('broadcast', { event:'move' }, netMove);
-    ch.on('broadcast', { event:'chat' }, function(msg){
-      var p=msg && msg.payload;
-      if(!p || typeof p.t!=='string') return;
-      var id=(typeof p.id==='string' && p.id) ? p.id : 'remote';
+    net.photonClient = client;
+    client.on('playerJoined', function(){
+      setTimeout(function(){ if(net.st==='on') netSend(true); }, 100);
+    });
+    client.on('playerLeft', function(ev){
+      var id = String(ev && ev.playerNumber);
+      if(!id || id==='undefined') return;
+      var old = net.info[id];
+      delete net.info[id]; delete net.lastPeerSeen[id]; delete net.lastSeq[id]; delete net.chatT[id];
+      netRemoveRemote(id);
+      if(old && state==='play' && old.g===(curGame && curGame.id)) addMsg(null,null,old.name+' вышел из игры',true);
+      netSync(); netUi();
+    });
+    client.on('disconnected', function(){
+      if(net.photonClient===client && net.st==='on') netScheduleRetry();
+    });
+    client.onEvent(1, function(ev){
+      netMove({ payload:{ id:String(ev.senderNumber), p:ev.data } });
+    });
+    client.onEvent(2, function(ev){
+      var id=String(ev.senderNumber), data=ev.data || {};
       var nowt=performance.now();
       if(nowt-(net.chatT[id]||0)<500) return;
       net.chatT[id]=nowt;
-      var txt=filterText(p.t.slice(0,140));
+      var txt=filterText(String(data.t || '').slice(0,140));
       var ra=net.remote[id];
       if(ra && state==='play' && txt) say(ra,txt);
     });
-    ch.subscribe(function(status){
-      if(net.room !== ch) return;
-      if(status==='SUBSCRIBED'){
-        net.st='on'; net.retryDelay=1200; net.lastSent=''; netSend(true); netUi();
-      }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
-        netScheduleRetry(ch);
-      }
-    });
-  }catch(e){ netScheduleRetry(net.room); }
-}
-function netTick(dt){
-  if(net.room && net.st==='on'){
+    await client.connect();
+    var room = await client.joinOrCreateRoom('robiz-world', { maxPlayers:20 });
+    net.room = room;
+    net.peerKey = String(client.localPlayer.number);
+    net.info = {};
+    net.remote = {};
+    net.lastPeerSeen = {};
+    net.lastSent = '';
+    net.st = 'on'; net.retryDelay = 1500; netUi();
+    netSend(true);
+  }catch(e){
+    net.photonClient = null; net.room = null; net.st = 'wait'; netUi();
+    try{ if(client) client.dispose(); }catch(ignore){}
+    addMsg(null,null,'Photon: '+String(e && e.message || e).slice(0,120),true);
+    netScheduleRetry();
+  }finally{
+    net.photonConnecting = false;
+  }
+}function netTick(dt){
+  if(net.photonClient && net.st==='on' && net.room){
     net.t -= dt;
     if(net.t <= 0){ net.t = state==='play' ? 0.1 : 1.5; netSend(false); }
-    net.presT = (net.presT || 0) - dt;
-    if(net.presT <= 0){
-      net.presT = 0.35;
-      try{
-        var ps = net.room.presenceState(), peers=[];
-        Object.keys(ps).forEach(function(id){
-          (ps[id] || []).forEach(function(pr){
-            peers.push({ peer:id, presence:pr, isMe:id===net.peerKey });
-          });
-        });
-        netPeers({ peers:peers });
-      }catch(e){}
-    }
   }
   Object.keys(net.remote).forEach(function(id){
     var a=net.remote[id];
@@ -4296,23 +4310,7 @@ function netTick(dt){
     a.pos.y+=(a.tp.y-a.pos.y)*Math.min(1,dt*10);
     a.pos.z+=(a.tp.z-a.pos.z)*Math.min(1,dt*10);
   });
-}
-
-/* ---------- Robiz Studio: редактор ---------- */
-/* ---------- Robiz Studio: редактор ---------- */
-ICONS.tool = '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.3-.6-.6-2.3z"/>';
-var ST_PAL = ['#2d7de0','#c4281c','#3fcf6b','#f5c542','#ff8a3d','#c06bff','#37c8c0','#ffffff','#9aa4b2','#4a4f5a','#7a4a24','#ff66b2'];
-var ST_NAMES = { block:'Блок', lava:'Лава', coin:'Монета', spawn:'Спавн', check:'Чекпоинт', finish:'Финиш', mover:'Движущаяся платформа', sign:'Табличка', tree:'Дерево' };
-var ST_ICONS = { block:'🧱', lava:'🌋', coin:'🪙', spawn:'📍', check:'🚩', finish:'🏆', mover:'↔️', sign:'🪧', tree:'🌳' };
-var ST_ADD = [
-  ['block','🧱','Блок'], ['lava','🌋','Лава'], ['coin','🪙','Монета'], ['spawn','📍','Спавн'], ['check','🚩','Чекпоинт'], ['finish','🏆','Финиш'],
-  ['mover','↔️','Движущаяся'], ['jump','🦘','Батут'], ['tp','🌀','Телепорт'], ['hurt','⚠️','Опасный блок'], ['sign','🪧','Табличка'], ['tree','🌳','Дерево'], ['stairs','🪜','Лестница']
-];
-var st = { pl:null, sel:0, mode:'cam', step:1, tab:'add', undo:[], saveT:0, testing:false, loaded:false, nodes:[], selNodes:[], selBox:null, objs:{}, pick:[], grid:null, base:null,
-  tx:ST_O.x, ty:2, tz:ST_O.z, yaw:0.8, pitch:0.7, dist:55, ptrs:{}, drag:null, need:false, keys:{}, lavaTex:[], acts:[], min:false };
-var stLeafGeo = new THREE.IcosahedronGeometry(4.4, 0), stLeafMat = new THREE.MeshLambertMaterial({ color:0x3d9a3a, flatShading:true });
-var stRC = new THREE.Raycaster();
-function stOwn(m){ m.userData.own = true; return m; }
+}function stOwn(m){ m.userData.own = true; return m; }
 function stFind(id){ for(var i=0;i<stData.places.length;i++) if(stData.places[i].id === id) return stData.places[i]; return null; }
 function stPart(id){ if(!st.pl || !id) return null; var a = st.pl.parts; for(var i=0;i<a.length;i++) if(a[i].id === id) return a[i]; return null; }
 function stToast(t){ var el = $('stToast'); el.textContent = t; el.classList.add('show'); clearTimeout(stToast.t); stToast.t = setTimeout(function(){ el.classList.remove('show'); }, 2600); }
@@ -5236,6 +5234,18 @@ window.__robizMain();
 
 
 
+
+
+<script type="module">
+try {
+  const photon = await import('https://cdn.jsdelivr.net/npm/@photonengine/realtime-core@6.0.3/+esm');
+  window.__robizPhotonCreateClient = photon.createRealtimeClient;
+  window.dispatchEvent(new Event('robiz-photon-ready'));
+} catch (error) {
+  console.error('Robiz Photon SDK load failed:', error);
+  window.dispatchEvent(new Event('robiz-photon-load-error'));
+}
+</script>
 
 </body>
 </html>

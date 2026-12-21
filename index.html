@@ -3185,20 +3185,56 @@ function friendsList(){
 var netRefTimer = 0;
 function hubNetRefresh(){ if(!netRefTimer && (hubPage.name === 'friends' || hubPage.name === 'home')){ netRefTimer = setTimeout(function(){ netRefTimer = 0; if(state === 'hub') renderPage(false); }, 800); } }
 function pageFriends(pg){
-  pg.appendChild(h('h1', { class:'ptitle', text:'Друзья' }));
-  var fr = friendsList();
+  pg.appendChild(h('h1', { class:'ptitle', text:'Игроки' }));
   var list = h('div', { class:'sec' });
-  fr.forEach(function(b){
-    list.appendChild(h('div', { class:'card frow2' }, [
-      thumbImg(b.look, 'head', 'avt'),
-      h('div', { class:'t' }, [ h('b', { text:b.name }), h('small', { text:b.where }) ]),
-      h('button', { class:'btn green', type:'button', disabled:!b.gameId || !!b.bot, title:b.gameId ? 'Присоединиться к игре друга' : 'Друг сейчас не в игре', onclick:function(){ if(b.gameId) enterGame(b.gameId); } }, ['Играть'])
-    ]));
-  });
-  if(!fr.length) list.appendChild(h('div', { class:'emp', text:'Пока никого нет в сети.' }));
+  list.appendChild(h('div', { class:'emp', text:'Загружаем аккаунты игроков…' }));
   pg.appendChild(list);
+  (async function(){
+    try{
+      // The profile table contains registered nicknames; never request emails or auth data.
+      var q = await robizSupabase.from('robiz_profiles').select('nickname').order('nickname', { ascending:true });
+      if(q.error) throw q.error;
+      var byName = {};
+      (q.data || []).forEach(function(row){
+        var name = cleanName(String(row.nickname || ''));
+        var key = netPlayerKey(name);
+        if(!name || !key || isBanned(name) || byName[key]) return;
+        byName[key] = { name:name, look:null, gameId:'', online:false, where:'Не в сети' };
+      });
+      // Overlay live presence on the persistent account list.
+      Object.keys(net.info || {}).forEach(function(id){
+        var info = net.info[id], key = netPlayerKey(info && info.name);
+        if(!key) return;
+        if(!byName[key]) byName[key] = { name:info.name, look:info.look, gameId:'', online:false };
+        byName[key].online = true;
+        byName[key].look = info.look || byName[key].look;
+        byName[key].gameId = info.g || '';
+        var game = info.g && gameById(info.g);
+        byName[key].where = game ? 'В сети · В игре: ' + game.title : 'В сети';
+      });
+      var players = Object.keys(byName).map(function(k){ return byName[k]; });
+      players.sort(function(a,b){
+        if(a.online !== b.online) return a.online ? -1 : 1;
+        return a.name.localeCompare(b.name, 'ru');
+      });
+      list.textContent = '';
+      players.forEach(function(player){
+        list.appendChild(h('div', { class:'card frow2' }, [
+          thumbImg(player.look, 'head', 'avt'),
+          h('div', { class:'t' }, [
+            h('b', { text:player.name }),
+            h('small', { text:player.where || (player.online ? 'В сети' : 'Не в сети') })
+          ]),
+          h('button', { class:'btn green', type:'button', disabled:!player.gameId, title:player.gameId ? 'Присоединиться к игре игрока' : 'Игрок сейчас не в игре', onclick:function(){ if(player.gameId) enterGame(player.gameId); } }, ['Играть'])
+        ]));
+      });
+      if(!players.length) list.appendChild(h('div', { class:'emp', text:'Пока нет зарегистрированных игроков.' }));
+    }catch(err){
+      list.textContent = '';
+      list.appendChild(h('div', { class:'emp', text:'Не удалось загрузить список аккаунтов: ' + (err && err.message ? err.message : 'ошибка доступа к базе данных') }));
+    }
+  })();
 }
-
 var PROMOS = { WELCOME:{ coins:100, text:'+100 монет' }, ROBIZ:{ coins:250, text:'+250 монет' }, HALLOWEEN:{ coins:50, item:'h_witch', text:'+50 монет и шляпа ведьмы' } };
 function pagePromo(pg){
   pg.appendChild(h('h1', { class:'ptitle', text:'Промокоды' }));

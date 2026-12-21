@@ -532,6 +532,8 @@ textarea.stsel,.stcode{height:auto;padding:10px 12px;resize:vertical;font-size:1
         <select id="setQuality"><option value="1">Низкое</option><option value="2">Среднее</option><option value="3">Высокое</option></select>
       </label>
       <label class="set" for="setSens"><span>Скорость камеры</span><input type="range" id="setSens" min="0.4" max="2" step="0.1"></label>
+      <label class="set" for="setShowBots"><span>Отображать ботов</span><input type="checkbox" id="setShowBots"></label>
+      <label class="set" for="setShowCheaters"><span>Отображать читеров</span><input type="checkbox" id="setShowCheaters"></label>
     </div>
     <div class="pane" id="pane-adm" hidden></div>
     <div class="pane" id="pane-help" hidden>
@@ -724,7 +726,7 @@ var downHeld = false;
 function mulberry(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
 var isTouch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-var settings = Object.assign({ shadows:true, quality:isTouch?2:3, sens:1, sound:true }, store('settings')||{});
+var settings = Object.assign({ shadows:true, quality:isTouch?2:3, sens:1, sound:true, showBots:true, showCheaters:true }, store('settings')||{});
 var look = Object.assign({ skin:'#f5cd30', shirt:'#0d69ac', pants:'#a4bd47', hat:'none', face:'smile' }, store('look')||{});
 if(isTouch) document.body.classList.add('touch');
 
@@ -1721,6 +1723,7 @@ function createBot(name){
   newBotTarget(a.bot);
   a.stats.coins = Math.floor(rand(0, 40) * (Math.random() < 0.2 ? 6 : 1)); a.stats.stage = Math.random() < 0.5 ? 0 : Math.floor(rand(1,4));
   bots.push(a);
+  if(!actorDisplayAllowed(a)) { a.av.group.visible = false; a.tag.el.style.display = 'none'; }
   if(typeof net !== 'undefined' && net && net.hid) botHideOne(a);
   return a;
 }
@@ -1826,7 +1829,7 @@ function updateBoard(){
   var seenNames = {}, selfName = netPlayerKey(P && P.name);
   var others = actors.filter(function(a){
     var nk = netPlayerKey(a.name);
-    if(a === P || !nk || nk === selfName || seenNames[nk]) return false;
+    if(a === P || !nk || nk === selfName || seenNames[nk] || (a.bot && !actorDisplayAllowed(a))) return false;
     seenNames[nk] = true; return true;
   }).sort(function(x, y){ return y.stats.coins - x.stats.coins; });
   (actors.indexOf(P) >= 0 ? [P] : []).concat(others.slice(0, 9)).forEach(function(a){ row(a === P ? 'me' : '', a.name, String(a.stats.coins), a.stats.stage === 0 ? '—' : a.stats.stage === 4 ? '★' : String(a.stats.stage), a.color, a); });
@@ -1838,6 +1841,7 @@ function updateTags(dt){
   camera.updateMatrixWorld();
   var fp = state === 'play' && cam.dist < 1.4;
   actors.forEach(function(a){
+    if(a.bot && !actorDisplayAllowed(a)){ a.tag.el.style.display = 'none'; return; }
     var t = a.tag;
     if(t.t > 0){ t.t -= dt; if(t.t <= 0) t.bub.hidden = true; }
     if((a === P && (fp || P.dead)) || (state === 'title' && a === P)){ t.el.style.display = 'none'; return; }
@@ -2407,7 +2411,23 @@ function buildAvatarPane(){
   group('Лицо', FACES, 'face', false);
 }
 
+function actorDisplayAllowed(a){
+  if(!a || !a.bot) return true;
+  return a.bot.cheat ? settings.showCheaters !== false : settings.showBots !== false;
+}
+function applyNpcVisibility(){
+  (bots || []).forEach(function(a){
+    var visible = actorDisplayAllowed(a);
+    if(a.av && a.av.group) a.av.group.visible = visible;
+    if(a.tag && a.tag.el) a.tag.el.style.display = visible ? '' : 'none';
+  });
+  if(typeof updateBoard === 'function') updateBoard();
+}
 function bindSettings(){
+  $('setShowBots').checked = settings.showBots !== false;
+  $('setShowCheaters').checked = settings.showCheaters !== false;
+  $('setShowBots').addEventListener('change', function(){ settings.showBots = this.checked; store('settings', settings); applyNpcVisibility(); });
+  $('setShowCheaters').addEventListener('change', function(){ settings.showCheaters = this.checked; store('settings', settings); applyNpcVisibility(); });
   $('setShadows').checked = !!settings.shadows;
   $('setSound').checked = !!settings.sound;
   $('setQuality').value = String(settings.quality);

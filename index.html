@@ -2816,7 +2816,7 @@ var BASE_GAMES = [
     desc:'Главная площадь Robiz. Гуляйте по блочному городу, общайтесь в чате, собирайте монеты, залезайте на крыши и на пирамиду.' },
   { id:'forest', title:'Лес', genre:'Приключения', shot:'forest', playable:true, spawn:[900,0.05,752],
     desc:'Сосновый лес с холмами, ручьём, грунтовой и асфальтовой дорогами и уютным домиком. До 45 игроков онлайн.' },
-  { id:'doors', title:'Doors', genre:'Хоррор', shot:'doors', playable:true, publisher:'ChatGPT', spawn:[DOORS_X,0.3,DOORS_Z+25],
+  { id:'doors', title:'Doors', genre:'Хоррор', shot:'doors', playable:true, publisher:'ChatGPT', spawn:[DOORS_X,0.3,DOORS_Z+110],
     desc:'Заброшенный отель с длинными коридорами и сотней пронумерованных дверей. Исследуй комнаты, ищи полезные вещи и будь внимателен к неожиданным событиям. Авторская адаптация, вдохновлённая жанром DOORS.' }
 ];
 var GAMES = [];
@@ -3420,8 +3420,8 @@ function enterGame(id){
   if(!welcomed){
     welcomed = true;
     addMsg(null, null, P.admin ? 'Вы вошли как администратор. Наберите /cmds, чтобы увидеть админ-команды.' : 'Добро пожаловать в Robiz, ' + P.name + '! Наберите /help, чтобы увидеть команды.', true);
-    if(!g.studio) bots.slice(0, 3).forEach(function(b){ addMsg(null, null, b.name + ' присоединился к игре', true); });
-    setTimeout(function(){ if(state === 'play' && bots.length && !net.hid) say(pick(bots), pick(['привет, новичок!','добро пожаловать!','привет! оби справа'])); }, 2500);
+    if(!g.studio && g.id !== 'doors') bots.slice(0, 3).forEach(function(b){ addMsg(null, null, b.name + ' присоединился к игре', true); });
+    setTimeout(function(){ if(state === 'play' && curGame.id !== 'doors' && bots.length && !net.hid) say(pick(bots), pick(['привет, новичок!','добро пожаловать!','привет! оби справа'])); }, 2500);
   }
   addMsg(null, null, 'Вы зашли в «' + g.title + '»', true);
   guardReset();
@@ -5331,15 +5331,36 @@ function buildDoors(){
   addBox(DOORS_X,13,mid,22,1,len,0x24242c,{shadow:false});
   addBox(DOORS_X-11,7,mid,1,14,len,0x51464a);
   addBox(DOORS_X+11,7,mid,1,14,len,0x51464a);
-  addBox(DOORS_X,7,start,22,14,1,0x51464a);
+  // Keep the corridor connected to the hotel lobby through a wide doorway.
+  addBox(DOORS_X-7.5,7,start,7,14,1,0x51464a);
+  addBox(DOORS_X+7.5,7,start,7,14,1,0x51464a);
   addBox(DOORS_X,7,end,22,14,1,0x51464a);
   addBox(DOORS_X,0.12,mid,5,0.08,len-4,0x6a3438,{solid:false});
-  // Visible entrance spawn platform and illuminated entry arch.
-  addBox(DOORS_X,0.18,DOORS_Z+25,14,0.35,12,0x6d5550,{solid:false});
-  addBox(DOORS_X-7,5.5,DOORS_Z+25,0.8,11,1,0x9a784f,{solid:false});
-  addBox(DOORS_X+7,5.5,DOORS_Z+25,0.8,11,1,0x9a784f,{solid:false});
-  addBox(DOORS_X,11,DOORS_Z+25,14,0.8,1,0x9a784f,{solid:false});
-  addBox(DOORS_X,10,DOORS_Z+25,8,1.8,0.4,0x2a2022,{solid:false});
+  // A spacious hotel entrance lobby around the actual spawn point.
+  var lobbyZ=DOORS_Z+110;
+  addBox(DOORS_X,0,lobbyZ,38,1,72,0x51464a,{shadow:false});
+  addBox(DOORS_X,15,lobbyZ,38,1,72,0x24242c,{shadow:false});
+  addBox(DOORS_X-19,7,lobbyZ,1,14,72,0x51464a);
+  addBox(DOORS_X+19,7,lobbyZ,1,14,72,0x51464a);
+  addBox(DOORS_X,7,lobbyZ+36,38,14,1,0x51464a);
+  addBox(DOORS_X,0.12,lobbyZ-13,9,0.08,44,0x713b40,{solid:false});
+  // Reception desk and counter.
+  addBox(DOORS_X,2,lobbyZ+23,15,2.4,3.2,0x543a30,{solid:false});
+  addBox(DOORS_X,3.35,lobbyZ+23,15.5,0.35,3.7,0x9a754d,{solid:false});
+  addBox(DOORS_X,5.1,lobbyZ+28,12,4,0.5,0x3a2927,{solid:false});
+  // Warm ceiling lights.
+  for(var li=-1;li<=1;li++){
+    var lx=DOORS_X+li*11;
+    var lm=addBox(lx,14.25,lobbyZ+li*3,3.2,0.22,3.2,0xffdca0,{solid:false});
+    lm.mesh.material=new THREE.MeshBasicMaterial({color:0xffdca0});
+  }
+  var lobbyCanvas=document.createElement('canvas'); lobbyCanvas.width=512; lobbyCanvas.height=128;
+  var lobbyCtx=lobbyCanvas.getContext('2d'); lobbyCtx.fillStyle='#241f22'; lobbyCtx.fillRect(0,0,512,128);
+  lobbyCtx.strokeStyle='#c9a56a'; lobbyCtx.lineWidth=8; lobbyCtx.strokeRect(5,5,502,118);
+  lobbyCtx.fillStyle='#f1dfbd'; lobbyCtx.font='bold 64px Georgia'; lobbyCtx.textAlign='center'; lobbyCtx.textBaseline='middle';
+  lobbyCtx.fillText('THE HOTEL',256,66);
+  var lobbySign=new THREE.Mesh(new THREE.PlaneGeometry(16,4),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(lobbyCanvas),side:THREE.DoubleSide}));
+  lobbySign.position.set(DOORS_X,10,lobbyZ+34.2); scene.add(lobbySign);
   var doorMat=new THREE.MeshLambertMaterial({color:0x382c32});
   var brassMat=new THREE.MeshLambertMaterial({color:0xc39a55,emissive:0x241707});
   for(var i=1;i<=100;i++){

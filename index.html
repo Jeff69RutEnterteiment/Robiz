@@ -3065,10 +3065,49 @@ function pageHome(pg){
   ]));
   pg.appendChild(stBanner());
   var fr = friendsList();
-  pg.appendChild(h('section', { class:'sec' }, [
-    secHead('Друзья (' + fr.length + ')', h('button', { class:'pill', type:'button', onclick:function(){ go('friends'); } }, ['Все'])),
-    hrow(fr.map(function(b){ return h('div', { class:'fcard' }, [ thumbImg(b.look, 'head', 'avt'), h('b', { text:b.name }), h('small', { class:'on', text:b.where }) ]); }))
-  ]));
+  var frTitle = h('h2', { text:'Игроки (' + fr.length + ')' });
+  var frCards = h('div', { class:'hscroll' }, fr.map(function(b){ return h('div', { class:'fcard' }, [ thumbImg(b.look, 'head', 'avt'), h('b', { text:b.name }), h('small', { class:'on', text:b.where }) ]); }));
+  var frSection = h('section', { class:'sec' }, [
+    h('div', { class:'sech' }, [ frTitle, h('button', { class:'pill', type:'button', onclick:function(){ go('friends'); } }, ['Все']) ]),
+    frCards
+  ]);
+  pg.appendChild(frSection);
+  // Load registered accounts as well as live players, so offline users remain visible on Home.
+  (async function(){
+    try{
+      var q = await robizSupabase.from('robiz_profiles').select('nickname').order('nickname', { ascending:true });
+      if(q.error) throw q.error;
+      var byName = {};
+      (q.data || []).forEach(function(row){
+        var name = cleanName(String(row.nickname || ''));
+        var key = netPlayerKey(name);
+        if(!name || !key || isBanned(name) || byName[key]) return;
+        byName[key] = { name:name, look:null, gameId:'', online:false, where:'Не в сети' };
+      });
+      Object.keys(net.info || {}).forEach(function(id){
+        var info = net.info[id], key = netPlayerKey(info && info.name);
+        if(!key) return;
+        if(!byName[key]) byName[key] = { name:info.name, look:info.look, online:false };
+        byName[key].online = true;
+        byName[key].look = info.look || byName[key].look;
+        byName[key].gameId = info.g || '';
+        var game = info.g && gameById(info.g);
+        byName[key].where = game ? 'В сети · В игре: ' + game.title : 'В сети';
+      });
+      var players = Object.keys(byName).map(function(k){ return byName[k]; });
+      players.sort(function(a,b){ if(a.online !== b.online) return a.online ? -1 : 1; return a.name.localeCompare(b.name, 'ru'); });
+      frTitle.textContent = 'Игроки (' + players.length + ')';
+      frCards.textContent = '';
+      players.slice(0, 14).forEach(function(player){
+        frCards.appendChild(h('div', { class:'fcard' }, [
+          thumbImg(player.look, 'head', 'avt'),
+          h('b', { text:player.name }),
+          h('small', { class:player.online ? 'on' : '', text:player.where })
+        ]));
+      });
+      if(!players.length) frCards.appendChild(h('div', { class:'emp', text:'Пока нет зарегистрированных игроков.' }));
+    }catch(err){ console.warn('Robiz home player list:', err && err.message || err); }
+  })();
   var rec = save.recent.map(gameById).filter(Boolean);
   var rest = GAMES.filter(function(g){ return rec.indexOf(g) < 0; });
   if(rec.length) pg.appendChild(h('section', { class:'sec' }, [ secHead('Продолжить играть'), hrow(rec.map(gameCard)) ]));

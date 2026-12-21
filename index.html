@@ -5436,11 +5436,13 @@ function placeSetup(g){
   if(g.id === 'doors'){
     // Doors is an isolated place: hide the town/obby/forest geometry completely.
     robizBaseMapObjects.forEach(function(o){ o.visible = false; });
+    // Keep the sky dome visible; it was included in the base-scene snapshot.
+    sky.visible = true;
     BOT_HUBS = [[DOORS_X,DOORS_Z+20,5]];
     ORDER_PLACES = [[/вход|старт|лобби/, [DOORS_X,DOORS_Z+24], 'ко входу'], [/коридор|дверь|отель/, [DOORS_X,DOORS_Z-100], 'в коридор']];
     BOT_MAX = 0;
-    skySet('#090b12','#171923',0.22,0.04,'#9aa7c7');
-    scene.fog.near = 24; scene.fog.far = 115; scene.fog.color.set('#171923');
+    skySet('#111827','#303746',0.68,0.48,'#c7cddd');
+    scene.fog.near = 38; scene.fog.far = 620; scene.fog.color.set('#303746');
     // Hide unrelated Robiz clouds on this indoor hotel map.
     clouds.forEach(function(c){ c.visible = false; });
     // Remove every bot actor and its nameplate from this place.

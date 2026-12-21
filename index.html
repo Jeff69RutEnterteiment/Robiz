@@ -1100,6 +1100,16 @@ function buildAvatar(lk){
   var mSkin = new THREE.MeshLambertMaterial(), mShirt = new THREE.MeshLambertMaterial(), mPants = new THREE.MeshLambertMaterial();
   function mk(geo, mat, x, y, z, parent){ var m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true; (parent||g).add(m); return m; }
   mk(new THREE.BoxGeometry(2,2,1), mShirt, 0, 3, 0);
+  // Suit tie is a separate front-only detail. A texture on BoxGeometry
+  // repeats on every face, which made the tie appear on the back too.
+  var suitTie = new THREE.Group(); suitTie.position.set(0,3,0.506); g.add(suitTie);
+  var tieMat = new THREE.MeshLambertMaterial({ color:0xc4281c, side:THREE.DoubleSide });
+  var tieKnot = new THREE.Shape();
+  tieKnot.moveTo(-0.075,0.28); tieKnot.lineTo(0.075,0.28); tieKnot.lineTo(0.055,0.12); tieKnot.lineTo(0,0.07); tieKnot.lineTo(-0.055,0.12); tieKnot.closePath();
+  var tieBlade = new THREE.Shape();
+  tieBlade.moveTo(-0.055,0.09); tieBlade.lineTo(0.055,0.09); tieBlade.lineTo(0.105,-0.72); tieBlade.lineTo(0,-0.88); tieBlade.lineTo(-0.105,-0.72); tieBlade.closePath();
+  suitTie.add(new THREE.Mesh(new THREE.ShapeGeometry(tieKnot), tieMat));
+  suitTie.add(new THREE.Mesh(new THREE.ShapeGeometry(tieBlade), tieMat));
   mk(new THREE.CylinderGeometry(0.65, 0.65, 1, 22), mSkin, 0, 4.5, 0);
   var faceMat = new THREE.MeshLambertMaterial({ transparent:true });
   var face = new THREE.Mesh(new THREE.CylinderGeometry(0.656, 0.656, 0.98, 16, 1, true, -0.7, 1.4), faceMat);
@@ -1150,7 +1160,11 @@ function buildAvatar(lk){
     }
   }
   function setLook(l){
-    mSkin.color.set(l.skin); applyMat(mShirt, l.shirt, l.shirtPat); applyMat(mPants, l.pants, l.pantsPat);
+    mSkin.color.set(l.skin);
+    var isSuit = l.shirtPat === 'suit';
+    applyMat(mShirt, isSuit ? '#14161a' : l.shirt, isSuit ? null : l.shirtPat);
+    suitTie.visible = isSuit;
+    applyMat(mPants, l.pants, l.pantsPat);
     faceMat.map = faceTex(l.face); faceMat.needsUpdate = true;
     buildHat(l.hat, l.hatColor);
   }

@@ -3075,13 +3075,13 @@ function pageHome(pg){
   // Load registered accounts as well as live players, so offline users remain visible on Home.
   (async function(){
     try{
-      var q = await robizSupabase.from('robiz_profiles').select('nickname').order('nickname', { ascending:true });
+      var q = await robizSupabase.from('robiz_public_profiles').select('nickname').order('nickname', { ascending:true });
       if(q.error) throw q.error;
       var byName = {};
       (q.data || []).forEach(function(row){
         var name = cleanName(String(row.nickname || ''));
         var key = netPlayerKey(name);
-        if(!name || !key || isBanned(name) || byName[key]) return;
+        if(!name || !key || key === netPlayerKey(P.name) || isBanned(name) || byName[key]) return;
         byName[key] = { name:name, look:null, gameId:'', online:false, where:'Не в сети' };
       });
       Object.keys(net.info || {}).forEach(function(id){
@@ -3251,13 +3251,13 @@ function pageFriends(pg){
   (async function(){
     try{
       // The profile table contains registered nicknames; never request emails or auth data.
-      var q = await robizSupabase.from('robiz_profiles').select('nickname').order('nickname', { ascending:true });
+      var q = await robizSupabase.from('robiz_public_profiles').select('nickname').order('nickname', { ascending:true });
       if(q.error) throw q.error;
       var byName = {};
       (q.data || []).forEach(function(row){
         var name = cleanName(String(row.nickname || ''));
         var key = netPlayerKey(name);
-        if(!name || !key || isBanned(name) || byName[key]) return;
+        if(!name || !key || key === netPlayerKey(P.name) || isBanned(name) || byName[key]) return;
         byName[key] = { name:name, look:null, gameId:'', online:false, where:'Не в сети' };
       });
       // Overlay live presence on the persistent account list.

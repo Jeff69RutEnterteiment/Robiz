@@ -5434,6 +5434,8 @@ function placeSetup(g){
   var f = g.id === 'forest'; inForest = f;
   if(g.studio) return;
   if(g.id === 'doors'){
+    // Doors is an isolated place: hide the town/obby/forest geometry completely.
+    robizBaseMapObjects.forEach(function(o){ o.visible = false; });
     BOT_HUBS = [[DOORS_X,DOORS_Z+20,5]];
     ORDER_PLACES = [[/вход|старт|лобби/, [DOORS_X,DOORS_Z+24], 'ко входу'], [/коридор|дверь|отель/, [DOORS_X,DOORS_Z-100], 'в коридор']];
     BOT_MAX = 0;
@@ -5445,6 +5447,8 @@ function placeSetup(g){
     bots.forEach(function(a){ a.av.group.visible=false; if(a.tag && a.tag.el) a.tag.el.style.display='none'; removeActor(a); a.bot.follow=false; a.bot.buddy=null; });
     updateBoard(); return;
   }
+  // Restore the regular Robiz maps when leaving Doors.
+  robizBaseMapObjects.forEach(function(o){ o.visible = true; });
   // Restore bot actors when leaving the bot-free Doors place.
   bots.forEach(function(a){
     if(actors.indexOf(a) < 0){ actors.push(a); scene.add(a.av.group); if(a.tag && a.tag.el){ $('tags').appendChild(a.tag.el); a.tag.el.style.display=''; } }
@@ -5463,6 +5467,8 @@ function placeSetup(g){
 /* ---------- boot ---------- */
 buildWorld();
 buildForest();
+// Keep references to every object belonging to the other Robiz maps.
+var robizBaseMapObjects = scene.children.filter(function(o){ return o.isMesh || o.isGroup; });
 buildDoors();
 initPlayer(store('name') || 'Player');
 bots.length = 0;

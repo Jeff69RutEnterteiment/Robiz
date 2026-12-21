@@ -3200,7 +3200,7 @@ function pageAvatar(pg){
 function friendsList(){
   var ks = Object.keys(net.info);
   if(ks.length) return ks.map(function(k){ var i = net.info[k], g = i.g && gameById(i.g); return { name:i.name, look:i.look, gameId:i.g || '', where:g ? 'В игре · ' + g.title : 'В сети' }; });
-  return bots.slice(0, 14).map(function(b){ return { name:b.name, look:b.look, gameId:'', where:'В игре · Город Robiz', bot:true }; });
+  return bots.filter(function(b){ return actorDisplayAllowed(b); }).slice(0, 14).map(function(b){ return { name:b.name, look:b.look, gameId:'', where:'В игре · Город Robiz', bot:true }; });
 }
 var netRefTimer = 0;
 function hubNetRefresh(){ if(!netRefTimer && (hubPage.name === 'friends' || hubPage.name === 'home')){ netRefTimer = setTimeout(function(){ netRefTimer = 0; if(state === 'hub') renderPage(false); }, 800); } }

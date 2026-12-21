@@ -2810,11 +2810,14 @@ function stDeleteById(id){
   store('studio', { places:stData.places });
 }
 
+var DOORS_X = 1800, DOORS_Z = 1800;
 var BASE_GAMES = [
-  { id:'town',    title:'Город Robiz',     genre:'Общение',  shot:'town',    playable:true, spawn:[0,0.4,3],
+  { id:'town', title:'Город Robiz', genre:'Общение', shot:'town', playable:true, spawn:[0,0.4,3],
     desc:'Главная площадь Robiz. Гуляйте по блочному городу, общайтесь в чате, собирайте монеты, залезайте на крыши и на пирамиду.' },
-  { id:'forest',  title:'Лес',             genre:'Приключения', shot:'forest', playable:true, spawn:[900,0.05,752],
-    desc:'Сосновый лес с холмами, ручьём, грунтовой и асфальтовой дорогами и уютным домиком. До 45 игроков онлайн.' }
+  { id:'forest', title:'Лес', genre:'Приключения', shot:'forest', playable:true, spawn:[900,0.05,752],
+    desc:'Сосновый лес с холмами, ручьём, грунтовой и асфальтовой дорогами и уютным домиком. До 45 игроков онлайн.' },
+  { id:'doors', title:'Doors', genre:'Хоррор', shot:'doors', playable:true, publisher:'ChatGPT', spawn:[DOORS_X,0.25,DOORS_Z+24],
+    desc:'Заброшенный отель с длинными коридорами и сотней пронумерованных дверей. Исследуй комнаты, ищи полезные вещи и будь внимателен к неожиданным событиям. Авторская адаптация, вдохновлённая жанром DOORS.' }
 ];
 var GAMES = [];
 function rebuildGames(){ GAMES = BASE_GAMES.filter(function(g){ return dev.deletedPlaces.indexOf(g.id) < 0; }).concat(dev.customPlaces).concat(stGames()); }
@@ -2831,7 +2834,7 @@ function takeShots(){
     sun.position.set(70, 120, 50); sun.target.position.set(0, 0, 0);
     actors.forEach(function(a){ animateActor(a, 0.016); });
     var defs = {
-      town:[[34,22,40],[-18,5,6]], obby:[[22,17,-26],[100,8,8]], rush:[[2,24,36],[0,2,-2]],
+      town:[[34,22,40],[-18,5,6]], doors:[[DOORS_X+24,15,DOORS_Z+50],[DOORS_X,4,DOORS_Z-70]], obby:[[22,17,-26],[100,8,8]], rush:[[2,24,36],[0,2,-2]],
       pyramid:[[-4,18,78],[-25,5,50]], roof:[[-26,22,-2],[-52,8,-26]], forest:[[FX-45,17,FZ-205],[FX+25,4,FZ-90]]
     };
     Object.keys(defs).forEach(function(k){
@@ -3123,7 +3126,7 @@ function pageGames(pg){
   pg.appendChild(h('div', { class:'sech' }, [
     h('h1', { class:'ptitle', text:'Игры' }),
     h('select', { class:'field', id:'genreSel', 'aria-label':'Жанр', value:gameGenre, onchange:function(){ gameGenre = this.value; renderPage(false); } },
-      [['all','Все жанры'],['Общение','Общение'],['Оби','Оби'],['Аркада','Аркада'],['Паркур','Паркур'],['Студия','Студия']].map(function(o){ return h('option', { value:o[0], text:o[1] }); }))
+      [['all','Все жанры'],['Общение','Общение'],['Хоррор','Хоррор'],['Оби','Оби'],['Аркада','Аркада'],['Паркур','Паркур'],['Студия','Студия']].map(function(o){ return h('option', { value:o[0], text:o[1] }); }))
   ]));
   var list = GAMES.filter(function(g){ return gameGenre === 'all' || g.genre === gameGenre; });
   var play = list.filter(function(g){ return g.playable; }), soon = list.filter(function(g){ return !g.playable; });
@@ -3142,7 +3145,7 @@ function pageGame(pg, id){
   pg.appendChild(h('section', { class:'card' }, [
     h('div', { class:'gthumb big' }, [ h('img', { src:g.thumb || shots[g.shot] || shots.town || '', alt:'' }), g.playable ? null : h('span', { class:'soon', text:'Скоро' }) ]),
     h('h1', { class:'gtitle', text:g.title }),
-    h('div', { class:'gmeta' }, [ h('span', { text:'Автор: ' + (g.studio ? (g.author || 'вы') : 'Robiz Studio') }), h('span', { text:g.genre }), g.playable ? h('span', { text:'В игре: ' + actors.length }) : null ]),
+    h('div', { class:'gmeta' }, [ h('span', { text:g.publisher ? 'Издатель: ' + g.publisher : 'Автор: ' + (g.studio ? (g.author || 'вы') : 'Robiz Studio') }), h('span', { text:g.genre }), g.playable ? h('span', { text:'В игре: ' + actors.length }) : null ]),
     h('button', { class:'bigplay', type:'button', disabled:!g.playable, onclick:function(){ st.testing = false; enterGame(g.id); } }, [ g.playable ? ico('play', 26) : null, g.playable ? 'Играть' : 'Скоро' ]),
     g.studio ? h('button', { class:'pill', type:'button', style:'margin-top:10px', onclick:function(){ stOpen(g.id); } }, ['✎ Изменить в Studio']) : null,
     h('div', { class:'gdesc' }, [
@@ -5321,6 +5324,48 @@ function buildForest(){
   /* монеты */
   for(var ci=0, cn=0; cn < 24 && ci < 2000; ci++){ var kx = rr(-L+20, L-20), kz = rr(-L+20, L-20); if(Math.hypot(kx, kz+150) < 4) continue; if(!freeSpot(kx, kz, 1)) continue; addCoin(FX+kx, 1.8, FZ+kz); cn++; }
 }
+/* ---------- Doors: original Robiz hotel map ---------- */
+function buildDoors(){
+  var start=DOORS_Z+35, end=DOORS_Z-1235, mid=(start+end)/2, len=start-end;
+  addBox(DOORS_X,0,mid,22,1,len,0x38343a,{shadow:false});
+  addBox(DOORS_X,13,mid,22,1,len,0x24242c,{shadow:false});
+  addBox(DOORS_X-11,7,mid,1,14,len,0x51464a);
+  addBox(DOORS_X+11,7,mid,1,14,len,0x51464a);
+  addBox(DOORS_X,7,start,22,14,1,0x51464a);
+  addBox(DOORS_X,7,end,22,14,1,0x51464a);
+  addBox(DOORS_X,0.12,mid,5,0.08,len-4,0x6a3438,{solid:false});
+  var doorMat=new THREE.MeshLambertMaterial({color:0x382c32});
+  var brassMat=new THREE.MeshLambertMaterial({color:0xc39a55,emissive:0x241707});
+  for(var i=1;i<=100;i++){
+    var z=DOORS_Z+12-i*12, side=i%2?1:-1, x=DOORS_X+side*10.35;
+    var panel=new THREE.Mesh(new THREE.BoxGeometry(0.35,7,5.1),doorMat);
+    panel.position.set(x,3.5,z); scene.add(panel);
+    addBox(x,7.15,z-2.8,0.55,0.45,0.5,0x76513a,{solid:false});
+    addBox(x,7.15,z+2.8,0.55,0.45,0.5,0x76513a,{solid:false});
+    addBox(x,7.25,z,0.55,0.45,6.1,0x76513a,{solid:false});
+    var knob=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,6),brassMat);
+    knob.position.set(x-side*0.25,3.1,z+1.55); scene.add(knob);
+    var c=document.createElement('canvas'); c.width=128; c.height=64;
+    var ctx=c.getContext('2d'); ctx.fillStyle='#241f22'; ctx.fillRect(0,0,128,64);
+    ctx.strokeStyle='#c9a56a'; ctx.lineWidth=5; ctx.strokeRect(3,3,122,58);
+    ctx.fillStyle='#f1dfbd'; ctx.font='bold 34px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(String(i).padStart(2,'0'),64,33);
+    var sign=new THREE.Mesh(new THREE.PlaneGeometry(3.2,1.6),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),side:THREE.DoubleSide}));
+    sign.position.set(x-side*0.55,8.5,z); sign.rotation.y=side>0?-Math.PI/2:Math.PI/2; scene.add(sign);
+    if(i%4===0){
+      var lamp=addBox(DOORS_X,12.35,z-5,2.4,0.22,1.1,0xffdca0,{solid:false});
+      lamp.mesh.material=new THREE.MeshBasicMaterial({color:0xffdca0});
+    }
+    if(i%10===0){
+      addBox(DOORS_X-side*5.2,2.1,z-6,2.2,2.1,2.2,0x4a3530,{solid:false});
+      addBox(DOORS_X-side*5.2,3.3,z-6,2.4,0.25,2.4,0x8c7155,{solid:false});
+    }
+  }
+  addBox(DOORS_X,1.1,DOORS_Z+12,10,1.1,3,0x59433b,{solid:false});
+  addBox(DOORS_X,2.6,DOORS_Z+12,10,2,0x6e5143,{solid:false});
+  addBox(DOORS_X,9.5,DOORS_Z+29,9,0.35,0.5,0xb28b56,{solid:false});
+}
+
 function forestBots(){
   var target = 6, i;
   while(bots.length > 45){
@@ -5335,6 +5380,15 @@ function forestBots(){
 function placeSetup(g){
   var f = g.id === 'forest'; inForest = f;
   if(g.studio) return;
+  if(g.id === 'doors'){
+    BOT_HUBS = [[DOORS_X,DOORS_Z+20,5]];
+    ORDER_PLACES = [[/вход|старт|лобби/, [DOORS_X,DOORS_Z+24], 'ко входу'], [/коридор|дверь|отель/, [DOORS_X,DOORS_Z-100], 'в коридор']];
+    BOT_MAX = 0;
+    skySet('#111827','#30313c',0.28,0.12,'#b7c8ff');
+    scene.fog.near = 35; scene.fog.far = 190; scene.fog.color.set('#20212a');
+    bots.forEach(function(a){ a.pos.set(DOORS_X+2000,0,DOORS_Z+2000); a.av.group.visible=false; a.bot.follow=false; a.bot.buddy=null; });
+    updateBoard(); return;
+  }
   BOT_HUBS = f ? FOREST_HUBS : TOWN_HUBS; ORDER_PLACES = f ? FOREST_ORDER : TOWN_ORDER; BOT_MAX = f ? 45 : 105;
   if(f){ skySet('#4f9fe0', '#d4ecc8', 0.78, 0.8, '#fff1d0'); scene.fog.near = 70; scene.fog.far = 330; scene.fog.color.set('#cfe5c0'); forestBots(); }
   else { skySet('#3d94e0', '#cfe8fb', 0.8, 0.85, '#fff4dd'); scene.fog.near = 140; scene.fog.far = 460; scene.fog.color.set('#cfe8fb');
@@ -5347,6 +5401,7 @@ function placeSetup(g){
 /* ---------- boot ---------- */
 buildWorld();
 buildForest();
+buildDoors();
 initPlayer(store('name') || 'Player');
 bots.length = 0;
 (function(){

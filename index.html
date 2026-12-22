@@ -2065,21 +2065,23 @@ function updateRobizCar(dt){
   if(joy.id !== null){ forward += -joy.vy; steer += joy.vx; }
   forward = clamp(forward,-1,1); steer = clamp(steer,-1,1);
   var ROBIZ_CAR_MAX_KMH = 120;
-  var ROBIZ_CAR_UNITS_PER_KMH = 25 / ROBIZ_CAR_MAX_KMH;
+  // Give 120 km/h real visual impact: 75 world units/s (player runs at about 16).
+  // Keep the same conversion for movement and the speedometer.
+  var ROBIZ_CAR_UNITS_PER_KMH = 75 / ROBIZ_CAR_MAX_KMH;
   var maxForwardSpeed = ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH;
-  var maxReverseSpeed = 8;
-  // W accelerates forward; S brakes first, then allows reverse once stopped.
+  var maxReverseSpeed = 18;
+  // Strong acceleration, firm braking, and gradual coast-down.
   if(forward > 0.05){
-    robizCarSpeed = Math.min(maxForwardSpeed, robizCarSpeed + 10 * forward * dt);
+    robizCarSpeed = Math.min(maxForwardSpeed, robizCarSpeed + 30 * forward * dt);
   } else if(forward < -0.05){
     if(robizCarSpeed > 0.05){
-      robizCarSpeed = Math.max(0, robizCarSpeed - 32 * Math.abs(forward) * dt);
+      robizCarSpeed = Math.max(0, robizCarSpeed - 70 * Math.abs(forward) * dt);
     } else {
-      robizCarSpeed = Math.max(-maxReverseSpeed, robizCarSpeed - 8 * Math.abs(forward) * dt);
+      robizCarSpeed = Math.max(-maxReverseSpeed, robizCarSpeed - 18 * Math.abs(forward) * dt);
     }
   } else {
-    robizCarSpeed *= Math.pow(0.985,dt*60);
-    if(Math.abs(robizCarSpeed) < 0.015) robizCarSpeed = 0;
+    robizCarSpeed *= Math.pow(0.992,dt*60);
+    if(Math.abs(robizCarSpeed) < 0.025) robizCarSpeed = 0;
   }
   robizCarYaw -= steer * dt * (0.65 + Math.min(1,Math.abs(robizCarSpeed)/16)) * Math.sign(robizCarSpeed || 1);
   var nx = robizCar.position.x + Math.sin(robizCarYaw)*robizCarSpeed*dt;

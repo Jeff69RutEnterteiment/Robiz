@@ -2040,27 +2040,20 @@ function updateRobizCar(dt){
 function updateCamera(dt){
   if(robizCar){
     var carPos=robizCar.position;
-    // Default to directly behind the car, but keep mouse/touch orbit responsive
-    // inside a limited rear-facing arc so the camera cannot swing in front.
-    var rearYaw=robizCarYaw+Math.PI;
-    var orbitOffset=clamp(angDiff(rearYaw,cam.yaw),-1.05,1.05);
-    var chaseYaw=rearYaw+orbitOffset;
-    cam.yaw=chaseYaw;
-    cam.pitch=clamp(cam.pitch,0.12,0.72);
-    var chaseDist=clamp(cam.dist,9,20);
-    var cp=Math.cos(cam.pitch);
-    var desiredCam=tmp.set(
-      carPos.x+Math.sin(chaseYaw)*cp*chaseDist,
-      carPos.y+2.8+Math.sin(cam.pitch)*chaseDist,
-      carPos.z+Math.cos(chaseYaw)*cp*chaseDist
+    var forwardX=Math.sin(robizCarYaw);
+    var forwardZ=Math.cos(robizCarYaw);
+    // Follow the car from behind using its actual world position and heading.
+    camera.position.set(
+      carPos.x-forwardX*12.5,
+      carPos.y+6.2,
+      carPos.z-forwardZ*12.5
     );
-    camera.position.lerp(desiredCam,1-Math.exp(-dt*7));
     camera.lookAt(
-      carPos.x+Math.sin(robizCarYaw)*10,
+      carPos.x+forwardX*11,
       carPos.y+2.0,
-      carPos.z+Math.cos(robizCarYaw)*10
+      carPos.z+forwardZ*11
     );
-    cam.cur=chaseDist;
+    cam.cur=12.5;
     return;
   }
   var want, cx, cy, cz;

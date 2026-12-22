@@ -2006,20 +2006,17 @@ function updateRobizCar(dt){
 }
 function updateCamera(dt){
   if(robizCar){
-    cam.yaw += angDiff(robizCarYaw + Math.PI,cam.yaw)*Math.min(1,dt*1.8);
-    cam.pitch = Math.max(0.18,Math.min(0.48,cam.pitch));
-    var carFocus = robizCar.position;
-    var desiredFocus = tmp.set(carFocus.x,carFocus.y+3.8,carFocus.z);
+    var carPos=robizCar.position;
+    var forwardX=Math.sin(robizCarYaw);
+    var forwardZ=Math.cos(robizCarYaw);
+    var desiredFocus=tmp.set(carPos.x,carPos.y+3.2,carPos.z);
     robizCarCamFocus.lerp(desiredFocus,1-Math.exp(-dt*7));
     focus.copy(robizCarCamFocus);
-    var carCp=Math.cos(cam.pitch);
-    dirV.set(Math.sin(cam.yaw)*carCp,Math.sin(cam.pitch),Math.cos(cam.yaw)*carCp);
-    var desiredCam=tmp.set(focus.x+dirV.x*10.5,focus.y+dirV.y*10.5,focus.z+dirV.z*10.5);
+    // Keep the camera physically behind the vehicle; aim along its forward direction.
+    var desiredCam=tmp.set(carPos.x-forwardX*11.5,carPos.y+6.0,carPos.z-forwardZ*11.5);
     camera.position.lerp(desiredCam,1-Math.exp(-dt*5.5));
-    var lookAheadX=robizCar.position.x+Math.sin(robizCarYaw)*8;
-    var lookAheadZ=robizCar.position.z+Math.cos(robizCarYaw)*8;
-    camera.lookAt(lookAheadX,robizCar.position.y+2.2,lookAheadZ);
-    cam.cur=10.5;
+    camera.lookAt(carPos.x+forwardX*10,carPos.y+2.0,carPos.z+forwardZ*10);
+    cam.cur=11.5;
     return;
   }
   var want, cx, cy, cz;

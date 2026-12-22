@@ -2007,19 +2007,18 @@ function updateRobizCar(dt){
 function updateCamera(dt){
   if(robizCar){
     var carPos=robizCar.position;
-    var backX=-Math.sin(robizCarYaw);
-    var backZ=-Math.cos(robizCarYaw);
-    // Smoothly follow from the rear; never use the orbit camera yaw while driving.
-    var desiredCam=tmp.set(
-      carPos.x+backX*12.5,
+    var forwardX=Math.sin(robizCarYaw);
+    var forwardZ=Math.cos(robizCarYaw);
+    // Follow the car from behind using its actual world position and heading.
+    camera.position.set(
+      carPos.x-forwardX*12.5,
       carPos.y+6.2,
-      carPos.z+backZ*12.5
+      carPos.z-forwardZ*12.5
     );
-    camera.position.lerp(desiredCam,1-Math.exp(-dt*4.5));
     camera.lookAt(
-      carPos.x-backX*11,
+      carPos.x+forwardX*11,
       carPos.y+2.0,
-      carPos.z-backZ*11
+      carPos.z+forwardZ*11
     );
     cam.cur=12.5;
     return;

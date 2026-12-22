@@ -2021,7 +2021,9 @@ function updateRobizCar(dt){
   var steer = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   if(joy.id !== null){ forward += -joy.vy; steer += joy.vx; }
   forward = clamp(forward,-1,1); steer = clamp(steer,-1,1);
-  var ROBIZ_CAR_MAX_KMH = 120;\n  var ROBIZ_CAR_UNITS_PER_KMH = 25 / 120;\n  var target = forward * (forward < 0 ? 11 : ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH);
+  var ROBIZ_CAR_MAX_KMH = 120;
+  var ROBIZ_CAR_UNITS_PER_KMH = 25 / 120;
+  var target = forward * (forward < 0 ? 11 : ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH);
   robizCarSpeed += (target - robizCarSpeed) * Math.min(1,dt*3.2);
   if(Math.abs(forward)<0.05) robizCarSpeed *= Math.pow(0.92,dt*60);
   robizCarYaw -= steer * dt * (0.65 + Math.min(1,Math.abs(robizCarSpeed)/16)) * Math.sign(robizCarSpeed || 1);
@@ -2039,21 +2041,28 @@ function updateRobizCar(dt){
 }
 function updateCamera(dt){
   if(robizCar){
-    var carPos=robizCar.position;
-    var forwardX=Math.sin(robizCarYaw);
-    var forwardZ=Math.cos(robizCarYaw);
-    // Follow the car from behind using its actual world position and heading.
-    camera.position.set(
-      carPos.x-forwardX*12.5,
-      carPos.y+6.2,
-      carPos.z-forwardZ*12.5
+    var carPos = robizCar.position;
+    var rearYaw = robizCarYaw + Math.PI;
+    var orbitOffset = clamp(angDiff(rearYaw, cam.yaw), -0.85, 0.85);
+    var chaseYaw = rearYaw + orbitOffset;
+    cam.yaw = chaseYaw;
+    cam.pitch = clamp(cam.pitch, 0.12, 0.72);
+    var chaseDist = clamp(cam.dist, 10, 18);
+    var cp = Math.cos(cam.pitch);
+    var desiredX = carPos.x + Math.sin(chaseYaw) * cp * chaseDist;
+    var desiredY = carPos.y + 2.8 + Math.sin(cam.pitch) * chaseDist;
+    var desiredZ = carPos.z + Math.cos(chaseYaw) * cp * chaseDist;
+    var follow = 1 - Math.exp(-dt * 9);
+    camera.position.x += (desiredX - camera.position.x) * follow;
+    camera.position.y += (desiredY - camera.position.y) * follow;
+    camera.position.z += (desiredZ - camera.position.z) * follow;
+    robizCarCamFocus.set(
+      carPos.x + Math.sin(robizCarYaw) * 10,
+      carPos.y + 2.0,
+      carPos.z + Math.cos(robizCarYaw) * 10
     );
-    camera.lookAt(
-      carPos.x+forwardX*11,
-      carPos.y+2.0,
-      carPos.z+forwardZ*11
-    );
-    cam.cur=12.5;
+    camera.lookAt(robizCarCamFocus);
+    cam.cur = chaseDist;
     return;
   }
   var want, cx, cy, cz;

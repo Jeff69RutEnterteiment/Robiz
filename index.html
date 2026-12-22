@@ -2025,6 +2025,7 @@ function robizCarMesh(carId){
   return g;
 }
 function removeRobizCar(){
+  var speedometer = $('robiz-speedometer'); if(speedometer) speedometer.textContent = '0 км/ч';
   if(robizCar && scene) scene.remove(robizCar);
   robizCar = null; robizCarSpeed = 0;
   if(P && P.av && P.av.group) P.av.group.visible = !P.dead;
@@ -2080,6 +2081,8 @@ function updateRobizCar(dt){
   P.pos.set(robizCar.position.x,robizCar.position.y,robizCar.position.z);
   P.vel.set(0,0,0); P.grounded = true; P.ground = null;
   P.speedFrac = Math.min(1,Math.abs(robizCarSpeed)/(ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH)); P.air = false;
+  var speedometer = $('robiz-speedometer');
+  if(speedometer) speedometer.textContent = Math.round(Math.min(ROBIZ_CAR_MAX_KMH,Math.abs(robizCarSpeed)/ROBIZ_CAR_UNITS_PER_KMH)) + ' км/ч';
 }
 function updateCamera(dt){
   if(robizCar){
@@ -3747,6 +3750,9 @@ function enterGame(id){
     var carButton = h('button',{id:'robiz-car-button',type:'button','aria-label':'Вызвать или убрать машину'},['🚗 Машина (F)']);
     carButton.style.cssText='position:absolute;right:16px;bottom:calc(18px + var(--sab));z-index:8;padding:11px 15px;border:1px solid rgba(255,255,255,.3);border-radius:12px;background:rgba(14,20,30,.88);color:#fff;font:700 14px var(--body);cursor:pointer;backdrop-filter:blur(6px)';
     carButton.addEventListener('click',toggleRobizCar); $('hud').appendChild(carButton);
+    var speedometer = h('div',{id:'robiz-speedometer'},['0 км/ч']);
+    speedometer.style.cssText='position:absolute;right:16px;bottom:calc(70px + var(--sab));z-index:8;min-width:116px;padding:10px 14px;border:1px solid rgba(255,255,255,.28);border-radius:12px;background:rgba(14,20,30,.9);color:#fff;text-align:center;font:800 22px var(--body);font-variant-numeric:tabular-nums;backdrop-filter:blur(6px);pointer-events:none';
+    $('hud').appendChild(speedometer);
   }
   keys = {}; jumpHeld = false; downHeld = false; clearJoy();
   cam.yaw = 0.35; cam.pitch = 0.3; cam.dist = 15;

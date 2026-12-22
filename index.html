@@ -1906,46 +1906,79 @@ function rayBoxes(o, d, maxT){
 }
 function robizCarMesh(){
   var g = new THREE.Group(); g.name = 'RobizVehicle';
-  var paint = new THREE.MeshStandardMaterial({ color:0x3989e8, roughness:0.38, metalness:0.22 });
-  var glass = new THREE.MeshStandardMaterial({ color:0x243b50, roughness:0.2, metalness:0.1 });
-  var tire = new THREE.MeshStandardMaterial({ color:0x171b22, roughness:0.9 });
-  var body = new THREE.Mesh(new THREE.BoxGeometry(3.2,0.85,5.2),paint);
-  body.position.y=1.05; body.castShadow=true; body.receiveShadow=true; g.add(body);
-  var cabin = new THREE.Mesh(new THREE.BoxGeometry(2.5,0.9,2.45),glass);
-  cabin.position.set(0,1.88,-0.25); cabin.castShadow=true; g.add(cabin);
-  var hood = new THREE.Mesh(new THREE.BoxGeometry(3.05,0.18,1.15),paint);
-  hood.position.set(0,1.45,1.75); g.add(hood);
-  var wheelGeo = new THREE.CylinderGeometry(0.52,0.52,0.32,14); wheelGeo.rotateZ(Math.PI/2);
-  [[-1.58,0.58,1.55],[1.58,0.58,1.55],[-1.58,0.58,-1.55],[1.58,0.58,-1.55]].forEach(function(p){
-    var w = new THREE.Mesh(wheelGeo,tire); w.position.set(p[0],p[1],p[2]); w.castShadow=true; g.add(w);
-  });
-  var lamp = new THREE.MeshStandardMaterial({color:0xfff0b0,emissive:0x665020,emissiveIntensity:0.55});
-  var tailLamp = new THREE.MeshStandardMaterial({color:0xe32929,emissive:0x550808,emissiveIntensity:0.45});
-  var trim = new THREE.MeshStandardMaterial({color:0x202832,roughness:0.55,metalness:0.35});
-  var chrome = new THREE.MeshStandardMaterial({color:0x9aa8b8,metalness:0.8,roughness:0.25});
-  [-0.95,0.95].forEach(function(x){
-    var l = new THREE.Mesh(new THREE.BoxGeometry(0.55,0.22,0.08),lamp);
-    l.position.set(x,1.1,2.65); g.add(l);
-    var t = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.2,0.08),tailLamp);
-    t.position.set(x,1.1,-2.65); g.add(t);
-  });
-  var grille = new THREE.Mesh(new THREE.BoxGeometry(1.15,0.24,0.07),trim);
-  grille.position.set(0,0.98,2.68); g.add(grille);
-  var frontBumper = new THREE.Mesh(new THREE.BoxGeometry(3.12,0.2,0.2),trim);
-  frontBumper.position.set(0,0.62,2.68); g.add(frontBumper);
-  var rearBumper = new THREE.Mesh(new THREE.BoxGeometry(3.12,0.2,0.2),trim);
-  rearBumper.position.set(0,0.62,-2.68); g.add(rearBumper);
-  var roof = new THREE.Mesh(new THREE.BoxGeometry(2.42,0.12,1.95),paint);
-  roof.position.set(0,2.35,-0.25); roof.castShadow=true; g.add(roof);
+  var paint = new THREE.MeshStandardMaterial({color:0x287bd0,roughness:0.3,metalness:0.48});
+  var glass = new THREE.MeshStandardMaterial({color:0x142a3b,roughness:0.16,metalness:0.18});
+  var tire = new THREE.MeshStandardMaterial({color:0x11151b,roughness:0.94});
+  var trim = new THREE.MeshStandardMaterial({color:0x171d25,roughness:0.48,metalness:0.4});
+  var chrome = new THREE.MeshStandardMaterial({color:0xb8c5d0,metalness:0.85,roughness:0.2});
+  var lamp = new THREE.MeshStandardMaterial({color:0xfff3cf,emissive:0xffc45a,emissiveIntensity:0.8});
+  var tail = new THREE.MeshStandardMaterial({color:0xe51e2a,emissive:0x8c0710,emissiveIntensity:0.7});
+  var black = new THREE.MeshStandardMaterial({color:0x080c12,roughness:0.4});
+  function box(w,h,d,mat,x,y,z){
+    var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+    m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true; g.add(m); return m;
+  }
+  // Sculpted body, hood and cabin.
+  box(3.2,0.82,5.25,paint,0,1.04,0);
+  box(3.05,0.2,1.55,paint,0,1.46,1.78);
+  box(2.62,0.86,2.52,paint,0,1.86,-0.25);
+  box(2.28,0.08,1.95,paint,0,2.34,-0.25);
+  // Dark glass surfaces and window pillars.
+  box(2.22,0.58,0.055,glass,0,1.94,1.02);
+  box(2.2,0.55,0.055,glass,0,1.94,-1.52);
   [-1,1].forEach(function(side){
-    var mirror = new THREE.Mesh(new THREE.BoxGeometry(0.28,0.2,0.34),paint);
-    mirror.position.set(side*1.38,1.85,0.75); g.add(mirror);
-    var rim = new THREE.Mesh(new THREE.CylinderGeometry(0.27,0.27,0.34,12),chrome);
-    rim.rotation.z=Math.PI/2; rim.position.set(side*1.59,0.58,1.55); g.add(rim);
-    var rimBack = rim.clone(); rimBack.position.z=-1.55; g.add(rimBack);
+    box(0.055,0.55,0.88,glass,side*1.325,1.94,-0.82);
+    box(0.055,0.55,0.82,glass,side*1.325,1.94,0.27);
+    box(0.11,0.78,0.12,paint,side*1.29,1.91,-0.25);
+    // Door handles and side skirts.
+    box(0.07,0.09,0.34,chrome,side*1.63,1.48,-0.45);
+    box(0.12,0.2,3.35,trim,side*1.55,0.68,0);
+    // Side mirrors.
+    box(0.28,0.19,0.34,paint,side*1.48,1.86,0.83);
+    box(0.05,0.11,0.12,chrome,side*1.63,1.85,0.83);
   });
-  var sideLine = new THREE.Mesh(new THREE.BoxGeometry(3.05,0.07,0.06),chrome);
-  sideLine.position.set(0,1.02,0); g.add(sideLine);
+  // Wheel assemblies, alloy hubs and visible spokes.
+  var wheelGeo=new THREE.CylinderGeometry(0.55,0.55,0.36,20); wheelGeo.rotateZ(Math.PI/2);
+  var rimGeo=new THREE.CylinderGeometry(0.34,0.34,0.39,16); rimGeo.rotateZ(Math.PI/2);
+  var hubGeo=new THREE.CylinderGeometry(0.12,0.12,0.405,12); hubGeo.rotateZ(Math.PI/2);
+  [[-1.6,0.58,1.58],[1.6,0.58,1.58],[-1.6,0.58,-1.58],[1.6,0.58,-1.58]].forEach(function(p){
+    var w=new THREE.Mesh(wheelGeo,tire); w.position.set(p[0],p[1],p[2]); w.castShadow=true; g.add(w);
+    var rim=new THREE.Mesh(rimGeo,chrome); rim.position.copy(w.position); rim.castShadow=true; g.add(rim);
+    var hub=new THREE.Mesh(hubGeo,trim); hub.position.copy(w.position); g.add(hub);
+    for(var n=0;n<5;n++){
+      var spoke=box(0.045,0.045,0.29,chrome,p[0]+(p[0]<0?-0.205:0.205),p[1],p[2]);
+      spoke.rotation.x=n*Math.PI/5;
+    }
+  });
+  // Front fascia: grille, horizontal slats, headlights and bumper.
+  box(1.18,0.28,0.07,black,0,1.02,2.68);
+  for(var q=0;q<5;q++) box(1.02,0.025,0.035,chrome,0,0.92+q*0.045,2.72);
+  [-1,1].forEach(function(x){
+    box(0.62,0.23,0.09,lamp,x,1.18,2.69);
+    box(0.5,0.08,0.07,chrome,x,1.04,2.7);
+    box(0.55,0.22,0.09,tail,x,1.16,-2.69);
+    box(0.72,0.12,0.08,trim,x,0.83,-2.7);
+    // Fog lamps.
+    var fog=new THREE.Mesh(new THREE.SphereGeometry(0.1,10,8),lamp);
+    fog.position.set(x*1.18,0.78,2.72); g.add(fog);
+  });
+  box(3.18,0.2,0.22,trim,0,0.66,2.7);
+  box(3.18,0.2,0.22,trim,0,0.66,-2.7);
+  box(0.82,0.23,0.06,black,0,0.82,2.82);
+  box(0.82,0.23,0.06,black,0,0.82,-2.82);
+  // Rear spoiler, exhaust tips and roof details.
+  box(2.55,0.1,0.42,trim,0,2.25,-1.85);
+  [-0.85,0.85].forEach(function(x){
+    var ex=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,0.22,12),chrome);
+    ex.rotation.x=Math.PI/2; ex.position.set(x,0.58,-2.78); g.add(ex);
+    box(0.08,0.05,1.7,chrome,x,2.41,-0.25);
+  });
+  // Door and hood panel lines.
+  [-0.95,0.95].forEach(function(x){
+    box(0.025,0.48,0.025,trim,x,1.12,-0.1);
+    box(0.025,0.48,0.025,trim,x,1.12,-1.12);
+  });
+  box(2.5,0.025,0.025,trim,0,1.5,1.05);
   g.scale.setScalar(1.55);
   return g;
 }
@@ -1988,7 +2021,7 @@ function updateRobizCar(dt){
   var steer = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   if(joy.id !== null){ forward += -joy.vy; steer += joy.vx; }
   forward = clamp(forward,-1,1); steer = clamp(steer,-1,1);
-  var target = forward * (forward < 0 ? 11 : 25);
+  var ROBIZ_CAR_MAX_KMH = 120;\n  var ROBIZ_CAR_UNITS_PER_KMH = 25 / 120;\n  var target = forward * (forward < 0 ? 11 : ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH);
   robizCarSpeed += (target - robizCarSpeed) * Math.min(1,dt*3.2);
   if(Math.abs(forward)<0.05) robizCarSpeed *= Math.pow(0.92,dt*60);
   robizCarYaw -= steer * dt * (0.65 + Math.min(1,Math.abs(robizCarSpeed)/16)) * Math.sign(robizCarSpeed || 1);
@@ -2002,7 +2035,7 @@ function updateRobizCar(dt){
   robizCar.rotation.y = robizCarYaw;
   P.pos.set(robizCar.position.x,robizCar.position.y,robizCar.position.z);
   P.vel.set(0,0,0); P.grounded = true; P.ground = null;
-  P.speedFrac = Math.min(1,Math.abs(robizCarSpeed)/25); P.air = false;
+  P.speedFrac = Math.min(1,Math.abs(robizCarSpeed)/(ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH)); P.air = false;
 }
 function updateCamera(dt){
   if(robizCar){

@@ -4837,9 +4837,12 @@ function stThumb(){
     var hid = st.selNodes.concat(st.grid ? [st.grid] : []); hid.forEach(function(n){ n.visible = false; });
     var tx = ST_O.x + (x0 + x1) / 2, tz = ST_O.z + (z0 + z1) / 2, dist = clamp(ext * 1.35 + 14, 30, 330), yaw = 0.8, pitch = 0.62;
     var cp = Math.cos(pitch);
-    camera.position.set(tx + Math.sin(yaw) * cp * dist, 2 + Math.sin(pitch) * dist, tz + Math.cos(yaw) * cp * dist); camera.lookAt(tx, 2, tz);
-    sky.position.copy(camera.position);
-    renderer.render(scene, camera);
+    // Studio thumbnails must not move the live gameplay camera.
+    var shotCam = new THREE.PerspectiveCamera(camera.fov, camera.aspect, camera.near, camera.far);
+    shotCam.position.set(tx + Math.sin(yaw) * cp * dist, 2 + Math.sin(pitch) * dist, tz + Math.cos(yaw) * cp * dist);
+    shotCam.lookAt(tx, 2, tz);
+    sky.position.copy(shotCam.position);
+    renderer.render(scene, shotCam);
     var cv = renderer.domElement, out = document.createElement('canvas'); out.width = 320; out.height = 180;
     var sw = cv.width, sh = sw * 9 / 16; if(sh > cv.height){ sh = cv.height; sw = sh * 16 / 9; }
     out.getContext('2d').drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 320, 180);

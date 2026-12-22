@@ -4404,7 +4404,11 @@ async function authSubmit(){
     $('nameInput').value = profile.nickname;
     activeAccount = profile.nickname.toLowerCase();
     try{ localStorage.setItem('robiz_active_user', activeAccount); }catch(e){}
-    await robizLoadCloudSave();
+    try{
+      await robizLoadCloudSave();
+    }catch(cloudErr){
+      console.warn('Robiz cloud save unavailable; continuing with local save:', cloudErr && cloudErr.message || cloudErr);
+    }
     store('name', profile.nickname);
     store('auth', {});
     startGame(true);

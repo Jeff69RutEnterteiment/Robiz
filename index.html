@@ -1328,6 +1328,8 @@ var HALF = 0.9, HEIGHT = 5, SPEED = 16, GRAV = 196.2, JUMP = 50;
 var state = 'title';
 var keys = {};
 var jumpHeld = false;
+var robizCar = null, robizCarSpeed = 0, robizCarYaw = 0;
+var jumpHeld = false;
 var joy = { id:null, ox:0, oy:0, vx:0, vy:0 };
 var cam = { yaw:0.6, pitch:0.32, dist:14, cur:14 };
 var tmp = new THREE.Vector3(), dirV = new THREE.Vector3(), focus = new THREE.Vector3();
@@ -1901,7 +1903,47 @@ function rayBoxes(o, d, maxT){
   }
   return best;
 }
-function updateCamera(dt){
+
+function robizCarMesh(){
+  var g=new THREE.Group(); g.name='RobizVehicle';
+  var paint=new THREE.MeshStandardMaterial({color:0x3989e8,roughness:0.38,metalness:0.25});
+  var glass=new THREE.MeshStandardMaterial({color:0x243b50,roughness:0.2});
+  var tire=new THREE.MeshStandardMaterial({color:0x171b22,roughness:0.9});
+  var body=new THREE.Mesh(new THREE.BoxGeometry(3.2,0.85,5.2),paint); body.position.y=1.05; body.castShadow=true; g.add(body);
+  var cabin=new THREE.Mesh(new THREE.BoxGeometry(2.55,0.9,2.5),glass); cabin.position.set(0,1.88,-0.25); cabin.castShadow=true; g.add(cabin);
+  var hood=new THREE.Mesh(new THREE.BoxGeometry(3.05,0.18,1.15),paint); hood.position.set(0,1.45,1.75); g.add(hood);
+  var wg=new THREE.CylinderGeometry(0.52,0.52,0.32,14); wg.rotateZ(Math.PI/2);
+  [[-1.58,0.58,1.55],[1.58,0.58,1.55],[-1.58,0.58,-1.55],[1.58,0.58,-1.55]].forEach(function(p){var w=new THREE.Mesh(wg,tire);w.position.set(p[0],p[1],p[2]);w.castShadow=true;g.add(w);});
+  var lm=new THREE.MeshBasicMaterial({color:0xfff0b0});
+  [-0.95,0.95].forEach(function(x){var l=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.22,0.08),lm);l.position.set(x,1.1,2.65);g.add(l);});
+  return g;
+}
+function toggleRobizCar(){
+  if(state!=='play'||!curGame||curGame.id!=='town'){hubToast('Машины пока доступны в городе.');return;}
+  if(robizCar){scene.remove(robizCar);robizCar=null;robizCarSpeed=0;P.av.group.visible=true;P.vel.set(0,0,0);hubToast('Машина убрана.');return;}
+  robizCar=robizCarMesh();robizCarYaw=cam.yaw;
+  robizCar.position.set(P.pos.x+Math.sin(robizCarYaw)*5,P.pos.y,P.pos.z+Math.cos(robizCarYaw)*5);
+  robizCar.rotation.y=robizCarYaw;scene.add(robizCar);P.pos.set(robizCar.position.x,robizCar.position.y,robizCar.position.z);
+  P.av.group.visible=false;robizCarSpeed=0;hubToast('Машина вызвана! WASD — ехать, F — убрать.');
+}
+function updateRobizCar(dt){
+  if(!robizCar)return;
+  var f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
+  var st=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+  if(joy.id!==null){f+=-joy.vy;st+=joy.vx;}
+  f=clamp(f,-1,1);st=clamp(st,-1,1);
+  var target=f*(f<0?13:31);robizCarSpeed+=(target-robizCarSpeed)*Math.min(1,dt*2.8);
+  if(Math.abs(f)<0.05)robizCarSpeed*=Math.pow(0.94,dt*60);
+  robizCarYaw+=st*dt*(0.75+Math.min(1,Math.abs(robizCarSpeed)/18))*Math.sign(robizCarSpeed||1);
+  var nx=robizCar.position.x+Math.sin(robizCarYaw)*robizCarSpeed*dt;
+  var nz=robizCar.position.z+Math.cos(robizCarYaw)*robizCarSpeed*dt;
+  if(Math.abs(nx)<420&&Math.abs(nz)<420){robizCar.position.x=nx;robizCar.position.z=nz;}else robizCarSpeed=0;
+  robizCar.rotation.y=robizCarYaw;P.pos.set(robizCar.position.x,robizCar.position.y,robizCar.position.z);
+  P.speedFrac=Math.min(1,Math.abs(robizCarSpeed)/31);P.air=false;
+  cam.yaw+=(robizCarYaw-cam.yaw)*Math.min(1,dt*2.5);
+}
+
+function updateCamera(dt){function updateCamera(dt){
   var want, cx, cy, cz;
   if(state === 'title'){
     cam.yaw += dt * 0.12; cam.pitch = 0.3; want = 62;
@@ -2000,6 +2042,7 @@ window.addEventListener('keydown', function(e){
   }
   if(state !== 'play'){ return; }
   if(e.code === 'Escape'){ toggleMenu(); e.preventDefault(); return; }
+  if(e.code === 'KeyF'){ toggleRobizCar(); e.preventDefault(); return; }if(e.code === 'Escape'){ toggleMenu(); e.preventDefault(); return; }
   if(menuOpen()) return;
   if(e.code === 'Slash' || e.code === 'Enter' || e.key === '/'){ openChatInput(); e.preventDefault(); return; }
   keys[e.code] = true;
@@ -3539,6 +3582,7 @@ function enterGame(id){
   P.stats.stage = 0; P.winAt = -99;
   cps.forEach(function(c){ c.on = false; c.b.mesh.material.forEach(function(m){ m.color.set(0x8d949c); }); });
   P.spawn = { x:g.spawn[0], y:g.spawn[1], z:g.spawn[2] };
+  if(robizCar){scene.remove(robizCar);robizCar=null;robizCarSpeed=0;}P.spawn = { x:g.spawn[0], y:g.spawn[1], z:g.spawn[2] };
   P.dead = false; P.emote = null; P.av.group.visible = true;
   respawn(); placeSetup(g);
   // Snap the camera to the player's new spawn instead of retaining the hub/preview view.
@@ -5336,8 +5380,8 @@ function frame(now){
   });
 
   if(state === 'play' && !P.dead){
-    var n = Math.max(1, Math.ceil(dt / (1/90)));
-    for(var i=0;i<n;i++) stepPlayer(dt / n);
+    if(robizCar){updateRobizCar(dt);} else { var n = Math.max(1, Math.ceil(dt / (1/90)));var n = Math.max(1, Math.ceil(dt / (1/90)));
+    for(var i=0;i<n;i++) stepPlayer(dt / n); }for(var i=0;i<n;i++) stepPlayer(dt / n);
     checkZones();
     if(curGame && curGame.id === 'town' && !eclipseEntered &&
        Math.abs(P.pos.x - eclipseX) < 4.8 && Math.abs(P.pos.z - eclipseZ) < 4.8 && P.pos.y < 13){

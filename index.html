@@ -2009,14 +2009,19 @@ function updateCamera(dt){
     var carPos=robizCar.position;
     var forwardX=Math.sin(robizCarYaw);
     var forwardZ=Math.cos(robizCarYaw);
-    var desiredFocus=tmp.set(carPos.x,carPos.y+3.2,carPos.z);
-    robizCarCamFocus.lerp(desiredFocus,1-Math.exp(-dt*7));
-    focus.copy(robizCarCamFocus);
-    // Keep the camera physically behind the vehicle; aim along its forward direction.
-    var desiredCam=tmp.set(carPos.x-forwardX*11.5,carPos.y+6.0,carPos.z-forwardZ*11.5);
-    camera.position.lerp(desiredCam,1-Math.exp(-dt*5.5));
-    camera.lookAt(carPos.x+forwardX*10,carPos.y+2.0,carPos.z+forwardZ*10);
-    cam.cur=11.5;
+    // Lock the chase camera behind the vehicle on every frame.
+    camera.position.set(
+      carPos.x-forwardX*12.5,
+      carPos.y+6.2,
+      carPos.z-forwardZ*12.5
+    );
+    camera.lookAt(
+      carPos.x+forwardX*11,
+      carPos.y+2.0,
+      carPos.z+forwardZ*11
+    );
+    cam.yaw=robizCarYaw+Math.PI;
+    cam.cur=12.5;
     return;
   }
   var want, cx, cy, cz;

@@ -1981,6 +1981,46 @@ function robizCarMesh(carId){
     box(0.025,0.48,0.025,trim,x,1.12,-1.12);
   });
   box(2.5,0.025,0.025,trim,0,1.5,1.05);
+  // Distinct body kits so each purchased car has its own silhouette in the 3D world.
+  if(carSpec.id === 'rbz_sport'){
+    var sportAccent = new THREE.MeshStandardMaterial({color:0x171a20,metalness:0.35,roughness:0.32});
+    box(3.55,0.16,0.62,sportAccent,0,0.55,2.78);
+    box(0.16,0.48,0.16,sportAccent,-1.02,2.43,-2.02);
+    box(0.16,0.48,0.16,sportAccent,1.02,2.43,-2.02);
+    box(3.25,0.14,0.52,paint,0,2.68,-2.02);
+    box(2.9,0.09,0.18,chrome,0,2.76,-2.02);
+    box(3.34,0.13,0.18,paint,0,0.66,-0.05);
+  } else if(carSpec.id === 'rbz_neon'){
+    var neonGlow = new THREE.MeshStandardMaterial({color:0x42f5e9,emissive:0x18cfc4,emissiveIntensity:1.6,metalness:0.25,roughness:0.25});
+    var neonDark = new THREE.MeshStandardMaterial({color:0x24143a,metalness:0.55,roughness:0.24});
+    box(2.72,0.12,2.0,neonDark,0,2.42,-0.25);
+    box(0.09,0.07,3.8,neonGlow,-1.63,0.76,0);
+    box(0.09,0.07,3.8,neonGlow,1.63,0.76,0);
+    box(2.5,0.08,0.22,neonGlow,0,0.64,2.76);
+    box(2.5,0.08,0.22,neonGlow,0,0.64,-2.76);
+    [-1,1].forEach(function(side){
+      box(0.18,0.28,1.25,paint,side*1.52,1.05,-1.82);
+      box(0.12,0.2,0.95,neonGlow,side*1.61,1.0,1.35);
+    });
+  } else if(carSpec.id === 'rbz_rally'){
+    var rallyDark = new THREE.MeshStandardMaterial({color:0x252a25,metalness:0.25,roughness:0.75});
+    var rallyLamp = new THREE.MeshStandardMaterial({color:0xfff0a0,emissive:0xffc43b,emissiveIntensity:1.2});
+    // Raised rally stance, chunky fender flares, roof rack and auxiliary lamps.
+    g.scale.set(1,1.16,1.08);
+    [[-1.6,0.58,1.58],[1.6,0.58,1.58],[-1.6,0.58,-1.58],[1.6,0.58,-1.58]].forEach(function(p){
+      box(0.28,0.86,1.35,rallyDark,p[0]*1.04,1.05,p[2]);
+    });
+    box(2.9,0.12,2.7,rallyDark,0,2.48,-0.25);
+    box(3.2,0.1,0.12,chrome,0,2.59,0.95);
+    for(var rl=-1;rl<=1;rl++) {
+      var extraLamp=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.14,0.12,12),rallyLamp);
+      extraLamp.rotation.x=Math.PI/2; extraLamp.position.set(rl*0.72,2.62,1.02); g.add(extraLamp);
+    }
+    box(3.45,0.24,0.32,rallyDark,0,0.7,2.82);
+    box(3.45,0.24,0.32,rallyDark,0,0.7,-2.82);
+    box(0.12,0.08,1.8,paint,-1.62,1.42,0);
+    box(0.12,0.08,1.8,paint,1.62,1.42,0);
+  }
   g.scale.setScalar(1.55);
   return g;
 }

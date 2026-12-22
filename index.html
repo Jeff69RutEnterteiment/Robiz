@@ -2761,6 +2761,7 @@ function applyLook(){
   store('look', look);
   if(P){ P.av.setLook(look); P.look = look; }
   if(prevAv) prevAv.setLook(look);
+  if(typeof persist === 'function') persist();
 }
 
 /* ---------- Robiz Studio: данные мест ---------- */

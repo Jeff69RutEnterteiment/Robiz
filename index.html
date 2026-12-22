@@ -1904,9 +1904,11 @@ function rayBoxes(o, d, maxT){
   }
   return best;
 }
-function robizCarMesh(){
+function robizCarMesh(carId){
   var g = new THREE.Group(); g.name = 'RobizVehicle';
-  var paint = new THREE.MeshStandardMaterial({color:0x287bd0,roughness:0.3,metalness:0.48});
+  var carSpec = ROBIZ_CARS.find(function(c){ return c.id === carId; }) || ROBIZ_CARS[0];
+  var paintColors = { rbz_starter:0x398bd8, rbz_sport:0xed493e, rbz_neon:0xa65bea, rbz_rally:0xd5b52d };
+  var paint = new THREE.MeshStandardMaterial({color:paintColors[carSpec.id] || 0x398bd8,roughness:0.3,metalness:0.48});
   var glass = new THREE.MeshStandardMaterial({color:0x142a3b,roughness:0.16,metalness:0.18});
   var tire = new THREE.MeshStandardMaterial({color:0x11151b,roughness:0.94});
   var trim = new THREE.MeshStandardMaterial({color:0x171d25,roughness:0.48,metalness:0.4});
@@ -2007,7 +2009,7 @@ function toggleRobizCar(){
   if(Math.abs(x)>416 || Math.abs(z)>416 || robizCarBlocked(x,z)){
     hubToast('Здесь мало места для машины. Отойди на открытую площадку.'); return;
   }
-  robizCar = robizCarMesh(); robizCarYaw = yaw;
+  robizCar = robizCarMesh(save.selectedCar); robizCarYaw = yaw;
   robizCar.position.set(x,P.pos.y,z); robizCar.rotation.y = yaw;
   scene.add(robizCar); P.pos.set(x,P.pos.y,z); P.vel.set(0,0,0);
   P.av.group.visible = false; robizCarSpeed = 0;
@@ -3283,10 +3285,10 @@ function hrow(cards){ return h('div', { class:'hscroll' }, cards); }
 
 /* ---------- страницы ---------- */
 var ROBIZ_CARS = [
-  { id:'rbz_starter', name:'Robiz City', type:'Стартовый автомобиль', price:0, desc:'Надёжная первая машина для городских поездок.' },
-  { id:'rbz_sport', name:'Robiz Sport', type:'Спорткар', price:350, desc:'Яркий спортивный дизайн.' },
-  { id:'rbz_neon', name:'Robiz Neon', type:'Неон', price:700, desc:'Футуристичный городской автомобиль.' },
-  { id:'rbz_rally', name:'Robiz Rally', type:'Ралли', price:1100, desc:'Внедорожный стиль для будущих трасс.' }
+  { id:'rbz_starter', name:'Robiz City', type:'Городской седан', price:0, desc:'Надёжная первая машина для городских поездок.', icon:'🚘', color:'#398bd8', glow:'#173c64' },
+  { id:'rbz_sport', name:'Robiz Sport', type:'Низкий спортивный купе', price:350, desc:'Низкий кузов, яркий красный цвет и спортивный характер.', icon:'🏎️', color:'#ed493e', glow:'#642522' },
+  { id:'rbz_neon', name:'Robiz Neon', type:'Футуристический электрокар', price:700, desc:'Фиолетовый кузов и яркий неоновый стиль.', icon:'🚗', color:'#a65bea', glow:'#43215f' },
+  { id:'rbz_rally', name:'Robiz Rally', type:'Внедорожник для ралли', price:1100, desc:'Высокий внедорожный стиль и жёлто-зелёная окраска.', icon:'🚙', color:'#d5b52d', glow:'#51451b' }
 ];
 function pageGarage(pg){
   pg.appendChild(h('h1', { class:'ptitle', text:'Гараж Robiz' }));
@@ -3295,8 +3297,8 @@ function pageGarage(pg){
   pg.appendChild(h('section', { class:'card', style:'padding:20px;margin:14px 0;background:linear-gradient(135deg,#17283c,#263d59)' }, [
     h('div', { style:'font-size:13px;color:#b9c9dc' }, ['ТВОЙ ВЫБРАННЫЙ АВТОМОБИЛЬ']),
     h('div', { style:'font-size:25px;font-weight:800;margin:8px 0' }, [current.name]),
-    h('div', { style:'height:110px;border-radius:16px;background:linear-gradient(145deg,#26394e,#101b29);display:grid;place-items:center;overflow:hidden' }, [
-      h('div', { style:'font-size:68px;filter:drop-shadow(0 8px 8px #0008)' }, ['🚘'])
+    h('div', { style:'height:110px;border-radius:16px;background:linear-gradient(145deg,' + current.glow + ',#101b29);display:grid;place-items:center;overflow:hidden;border:1px solid ' + current.color }, [
+      h('div', { style:'font-size:68px;filter:drop-shadow(0 8px 8px #0008)' }, [current.icon])
     ]),
     h('div', { style:'margin-top:10px;color:#c5d3e2' }, [current.type])
   ]));
@@ -3305,8 +3307,8 @@ function pageGarage(pg){
     var has = save.cars.indexOf(car.id) >= 0;
     var selected = save.selectedCar === car.id;
     grid.appendChild(h('section', { class:'card', style:'padding:16px;display:flex;flex-direction:column;gap:9px' }, [
-      h('div', { style:'height:94px;border-radius:13px;background:linear-gradient(135deg,#202c3b,#101720);display:grid;place-items:center' }, [
-        h('div', { style:'font-size:52px;filter:drop-shadow(0 6px 6px #0008)' }, ['🚗'])
+      h('div', { style:'height:94px;border-radius:13px;background:linear-gradient(135deg,' + car.glow + ',#101720);display:grid;place-items:center;border:1px solid ' + car.color }, [
+        h('div', { style:'font-size:52px;filter:drop-shadow(0 6px 6px #0008)' }, [car.icon])
       ]),
       h('b', { text:car.name }),
       h('small', { class:'muted', text:car.type }),

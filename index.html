@@ -5418,7 +5418,7 @@ function frame(now){
   });
   if(P){
     var fp = state === 'play' && cam.dist < 1.4;
-    P.av.group.visible = !P.dead && !fp;
+    P.av.group.visible = !P.dead && !fp && !robizCar;
   }
 
   updateCamera(dt);

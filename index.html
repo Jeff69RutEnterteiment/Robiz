@@ -2465,7 +2465,7 @@ function bindSettings(){
 
 /* ---------- hub: данные, кошелёк ---------- */
 var rush = { on:false, t:90, got:0, wait:0 };
-var save = Object.assign({ coins:500, owned:['f_smile','s_blue','p_green'], daily:'', wheel:'', promos:[], recent:[] }, store('save') || {});
+var save = Object.assign({ coins:500, owned:['f_smile','s_blue','p_green'], daily:'', wheel:'', promos:[], recent:[], cars:['rbz_starter'], selectedCar:'rbz_starter' }, store('save') || {});\nif(!Array.isArray(save.cars)) save.cars = ['rbz_starter'];\nif(!save.cars.length) save.cars = ['rbz_starter'];\nif(!save.selectedCar || save.cars.indexOf(save.selectedCar) < 0) save.selectedCar = save.cars[0];
 var robizSaveSyncTimer = 0;
 function persist(){
   store('save', save);
@@ -3004,7 +3004,7 @@ window.addEventListener('resize', function(){ if(prevRaf) sizePrev(); });
 
 /* ---------- навигация хаба ---------- */
 var hubPage = { name:'home', arg:null };
-var NAVMAP = { dev:'home', home:'home', friends:'home', promo:'home', wheel:'home', games:'games', game:'games', search:'games', catalog:'catalog', avatar:'avatar' };
+var NAVMAP = { dev:'home', home:'home', friends:'home', promo:'home', wheel:'home', garage:'home', games:'games', game:'games', search:'games', catalog:'catalog', avatar:'avatar' };
 var cat = { tab:'all', q:'', sort:'best' };
 var avTab = 'hat', gameGenre = 'all', welcomed = false, curGame = null;
 
@@ -3021,7 +3021,7 @@ function renderPage(reset){
   pg.textContent = '';
   var wrap = h('div', { class:'pg' }); pg.appendChild(wrap);
   if(hubPage.name === 'dev' && !(P && P.admin)) hubPage = { name:'home', arg:null };
-  var fn = { dev:pageDev, home:pageHome, games:pageGames, game:pageGame, catalog:pageCatalog, avatar:pageAvatar, friends:pageFriends, promo:pagePromo, wheel:pageWheel, search:pageSearch, studio:pageStudio }[hubPage.name] || pageHome;
+  var fn = { dev:pageDev, home:pageHome, games:pageGames, game:pageGame, catalog:pageCatalog, avatar:pageAvatar, friends:pageFriends, promo:pagePromo, wheel:pageWheel, search:pageSearch, studio:pageStudio, garage:pageGarage }[hubPage.name] || pageHome;
   fn(wrap, hubPage.arg);
   pg.scrollTop = reset ? 0 : st;
   markNav();
@@ -3074,7 +3074,7 @@ function buildSide(){
   if(P.admin) item('dev', 'dev', 'DEV');
   item('friends', 'users', 'Друзья');
   item('avatar', 'user', 'Аватар');
-  item('catalog', 'bag', 'Каталог');
+  item('catalog', 'bag', 'Каталог');\n  item('garage', 'car-front', 'Гараж');
   s.appendChild(h('div', { class:'shead', text:'Обзор' }));
   item('games', 'game', 'Игры');
   item('studio', 'tool', 'Robiz Studio');
@@ -3113,6 +3113,51 @@ function secHead(title, btn){
 function hrow(cards){ return h('div', { class:'hscroll' }, cards); }
 
 /* ---------- страницы ---------- */
+var ROBIZ_CARS = [
+  { id:'rbz_starter', name:'Robiz City', type:'Стартовый автомобиль', price:0, desc:'Надёжная первая машина для городских поездок.' },
+  { id:'rbz_sport', name:'Robiz Sport', type:'Спорткар', price:350, desc:'Яркий спортивный дизайн.' },
+  { id:'rbz_neon', name:'Robiz Neon', type:'Неон', price:700, desc:'Футуристичный городской автомобиль.' },
+  { id:'rbz_rally', name:'Robiz Rally', type:'Ралли', price:1100, desc:'Внедорожный стиль для будущих трасс.' }
+];
+function pageGarage(pg){
+  pg.appendChild(h('h1', { class:'ptitle', text:'Гараж Robiz' }));
+  pg.appendChild(h('p', { class:'muted', text:'Собирай коллекцию автомобилей и выбирай свой любимый.' }));
+  var current = ROBIZ_CARS.find(function(c){ return c.id === save.selectedCar; }) || ROBIZ_CARS[0];
+  pg.appendChild(h('section', { class:'card', style:'padding:20px;margin:14px 0;background:linear-gradient(135deg,#17283c,#263d59)' }, [
+    h('div', { style:'font-size:13px;color:#b9c9dc' }, ['ТВОЙ ВЫБРАННЫЙ АВТОМОБИЛЬ']),
+    h('div', { style:'font-size:25px;font-weight:800;margin:8px 0' }, [current.name]),
+    h('div', { style:'height:110px;border-radius:16px;background:linear-gradient(145deg,#26394e,#101b29);display:grid;place-items:center;overflow:hidden' }, [
+      h('div', { style:'font-size:68px;filter:drop-shadow(0 8px 8px #0008)' }, ['🚘'])
+    ]),
+    h('div', { style:'margin-top:10px;color:#c5d3e2' }, [current.type])
+  ]));
+  var grid = h('div', { style:'display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px' });
+  ROBIZ_CARS.forEach(function(car){
+    var has = save.cars.indexOf(car.id) >= 0;
+    var selected = save.selectedCar === car.id;
+    grid.appendChild(h('section', { class:'card', style:'padding:16px;display:flex;flex-direction:column;gap:9px' }, [
+      h('div', { style:'height:94px;border-radius:13px;background:linear-gradient(135deg,#202c3b,#101720);display:grid;place-items:center' }, [
+        h('div', { style:'font-size:52px;filter:drop-shadow(0 6px 6px #0008)' }, ['🚗'])
+      ]),
+      h('b', { text:car.name }),
+      h('small', { class:'muted', text:car.type }),
+      h('p', { class:'muted', style:'margin:0;min-height:38px', text:car.desc }),
+      h('div', { style:'font-weight:800;color:#f2c65c' }, [has ? 'Уже в гараже' : (car.price === 0 ? 'Бесплатно' : fmtNum(car.price) + ' монет')]),
+      h('button', { class:'btn ' + (selected ? 'green' : ''), type:'button', disabled:selected, onclick:function(){
+        if(has){
+          save.selectedCar = car.id; persist(); hubToast(car.name + ' выбран!'); renderPage(false); return;
+        }
+        if(save.coins < car.price){ hubToast('Не хватает монет. Выполняй задания и получай награды.'); return; }
+        earn(-car.price, 'car-buy');
+        save.cars.push(car.id); save.selectedCar = car.id; persist();
+        hubToast('Поздравляем! ' + car.name + ' куплен.'); renderPage(false);
+      } }, [selected ? 'Выбран' : (has ? 'Выбрать' : (car.price === 0 ? 'Получить' : 'Купить'))])
+    ]));
+  });
+  pg.appendChild(grid);
+  pg.appendChild(h('p', { class:'muted', style:'margin-top:14px;font-size:13px', text:'Первая версия гаража: покупка и выбор автомобилей сохраняются в облачном сохранении аккаунта. Управление автомобилями и гонки добавим следующим этапом.' }));
+}
+
 function pageHome(pg){
   pg.appendChild(h('section', { class:'card hello' }, [
     thumbImg(look, 'head', 'avt'),

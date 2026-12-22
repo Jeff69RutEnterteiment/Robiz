@@ -2021,7 +2021,9 @@ function updateRobizCar(dt){
   var steer = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   if(joy.id !== null){ forward += -joy.vy; steer += joy.vx; }
   forward = clamp(forward,-1,1); steer = clamp(steer,-1,1);
-  var ROBIZ_CAR_MAX_KMH = 120;\n  var ROBIZ_CAR_UNITS_PER_KMH = 25 / 120;\n  var target = forward * (forward < 0 ? 11 : ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH);
+  var ROBIZ_CAR_MAX_KMH = 120;
+  var ROBIZ_CAR_UNITS_PER_KMH = 25 / 120;
+  var target = forward * (forward < 0 ? 11 : ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH);
   robizCarSpeed += (target - robizCarSpeed) * Math.min(1,dt*3.2);
   if(Math.abs(forward)<0.05) robizCarSpeed *= Math.pow(0.92,dt*60);
   robizCarYaw -= steer * dt * (0.65 + Math.min(1,Math.abs(robizCarSpeed)/16)) * Math.sign(robizCarSpeed || 1);

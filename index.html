@@ -1329,6 +1329,7 @@ var state = 'title';
 var keys = {};
 var jumpHeld = false;
 var robizCar = null, robizCarSpeed = 0, robizCarYaw = 0;
+var robizCarCamFocus = new THREE.Vector3();
 var joy = { id:null, ox:0, oy:0, vx:0, vy:0 };
 var cam = { yaw:0.6, pitch:0.32, dist:14, cur:14 };
 var tmp = new THREE.Vector3(), dirV = new THREE.Vector3(), focus = new THREE.Vector3();
@@ -1923,6 +1924,7 @@ function robizCarMesh(){
     var l = new THREE.Mesh(new THREE.BoxGeometry(0.55,0.22,0.08),lamp);
     l.position.set(x,1.1,2.65); g.add(l);
   });
+  g.scale.setScalar(1.38);
   return g;
 }
 function removeRobizCar(){
@@ -1936,8 +1938,8 @@ function robizCarBlocked(x,z){
   for(var i=0;i<solids.length;i++){
     var b = solids[i];
     if(b.maxy < y + 0.35 || b.miny > y + 3.0) continue;
-    if(x + 1.7 > b.minx && x - 1.7 < b.maxx &&
-       z + 2.7 > b.minz && z - 2.7 < b.maxz) return true;
+    if(x + 2.35 > b.minx && x - 2.35 < b.maxx &&
+       z + 3.7 > b.minz && z - 3.7 < b.maxz) return true;
   }
   return false;
 }
@@ -1954,6 +1956,8 @@ function toggleRobizCar(){
   robizCar.position.set(x,P.pos.y,z); robizCar.rotation.y = yaw;
   scene.add(robizCar); P.pos.set(x,P.pos.y,z); P.vel.set(0,0,0);
   P.av.group.visible = false; robizCarSpeed = 0;
+  robizCarCamFocus.set(P.pos.x,P.pos.y+3.4,P.pos.z);
+  cam.yaw = robizCarYaw + Math.PI; cam.cur = Math.max(cam.cur,10);
   hubToast('Машина вызвана! WASD или стрелки — ехать, F — убрать.');
 }
 function updateRobizCar(dt){
@@ -1965,7 +1969,7 @@ function updateRobizCar(dt){
   var target = forward * (forward < 0 ? 11 : 25);
   robizCarSpeed += (target - robizCarSpeed) * Math.min(1,dt*3.2);
   if(Math.abs(forward)<0.05) robizCarSpeed *= Math.pow(0.92,dt*60);
-  robizCarYaw += steer * dt * (0.65 + Math.min(1,Math.abs(robizCarSpeed)/16)) * Math.sign(robizCarSpeed || 1);
+  robizCarYaw -= steer * dt * (0.65 + Math.min(1,Math.abs(robizCarSpeed)/16)) * Math.sign(robizCarSpeed || 1);
   var nx = robizCar.position.x + Math.sin(robizCarYaw)*robizCarSpeed*dt;
   var nz = robizCar.position.z + Math.cos(robizCarYaw)*robizCarSpeed*dt;
   if(Math.abs(nx)>416 || Math.abs(nz)>416 || robizCarBlocked(nx,nz)){
@@ -1977,9 +1981,23 @@ function updateRobizCar(dt){
   P.pos.set(robizCar.position.x,robizCar.position.y,robizCar.position.z);
   P.vel.set(0,0,0); P.grounded = true; P.ground = null;
   P.speedFrac = Math.min(1,Math.abs(robizCarSpeed)/25); P.air = false;
-  cam.yaw += angDiff(robizCarYaw,cam.yaw)*Math.min(1,dt*2.5);
 }
 function updateCamera(dt){
+  if(robizCar){
+    cam.yaw += angDiff(robizCarYaw + Math.PI,cam.yaw)*Math.min(1,dt*1.8);
+    cam.pitch = Math.max(0.18,Math.min(0.48,cam.pitch));
+    var carFocus = robizCar.position;
+    var desiredFocus = tmp.set(carFocus.x,carFocus.y+3.8,carFocus.z);
+    robizCarCamFocus.lerp(desiredFocus,1-Math.exp(-dt*7));
+    focus.copy(robizCarCamFocus);
+    var carCp=Math.cos(cam.pitch);
+    dirV.set(Math.sin(cam.yaw)*carCp,Math.sin(cam.pitch),Math.cos(cam.yaw)*carCp);
+    var desiredCam=tmp.set(focus.x+dirV.x*10.5,focus.y+dirV.y*10.5,focus.z+dirV.z*10.5);
+    camera.position.lerp(desiredCam,1-Math.exp(-dt*5.5));
+    camera.lookAt(focus);
+    cam.cur=10.5;
+    return;
+  }
   var want, cx, cy, cz;
   if(state === 'title'){
     cam.yaw += dt * 0.12; cam.pitch = 0.3; want = 62;

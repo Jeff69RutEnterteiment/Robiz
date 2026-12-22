@@ -2065,10 +2065,22 @@ function updateRobizCar(dt){
   if(joy.id !== null){ forward += -joy.vy; steer += joy.vx; }
   forward = clamp(forward,-1,1); steer = clamp(steer,-1,1);
   var ROBIZ_CAR_MAX_KMH = 120;
-  var ROBIZ_CAR_UNITS_PER_KMH = 25 / 120;
-  var target = forward * (forward < 0 ? 11 : ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH);
-  robizCarSpeed += (target - robizCarSpeed) * Math.min(1,dt*3.2);
-  if(Math.abs(forward)<0.05) robizCarSpeed *= Math.pow(0.92,dt*60);
+  var ROBIZ_CAR_UNITS_PER_KMH = 25 / ROBIZ_CAR_MAX_KMH;
+  var maxForwardSpeed = ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH;
+  var maxReverseSpeed = 8;
+  // W accelerates forward; S brakes first, then allows reverse once stopped.
+  if(forward > 0.05){
+    robizCarSpeed = Math.min(maxForwardSpeed, robizCarSpeed + 10 * forward * dt);
+  } else if(forward < -0.05){
+    if(robizCarSpeed > 0.05){
+      robizCarSpeed = Math.max(0, robizCarSpeed - 32 * Math.abs(forward) * dt);
+    } else {
+      robizCarSpeed = Math.max(-maxReverseSpeed, robizCarSpeed - 8 * Math.abs(forward) * dt);
+    }
+  } else {
+    robizCarSpeed *= Math.pow(0.985,dt*60);
+    if(Math.abs(robizCarSpeed) < 0.015) robizCarSpeed = 0;
+  }
   robizCarYaw -= steer * dt * (0.65 + Math.min(1,Math.abs(robizCarSpeed)/16)) * Math.sign(robizCarSpeed || 1);
   var nx = robizCar.position.x + Math.sin(robizCarYaw)*robizCarSpeed*dt;
   var nz = robizCar.position.z + Math.cos(robizCarYaw)*robizCarSpeed*dt;

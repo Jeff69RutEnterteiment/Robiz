@@ -2466,7 +2466,40 @@ function bindSettings(){
 /* ---------- hub: данные, кошелёк ---------- */
 var rush = { on:false, t:90, got:0, wait:0 };
 var save = Object.assign({ coins:500, owned:['f_smile','s_blue','p_green'], daily:'', wheel:'', promos:[], recent:[] }, store('save') || {});
-function persist(){ store('save', save); }
+var robizSaveSyncTimer = 0;
+function persist(){
+  store('save', save);
+  if(!robizSupabase || !robizUser) return;
+  clearTimeout(robizSaveSyncTimer);
+  robizSaveSyncTimer = setTimeout(async function(){
+    try{
+      var payload = { save:save, look:look };
+      var q = await robizSupabase.from('robiz_player_saves').upsert({
+        user_id:robizUser.id, save_data:payload, updated_at:new Date().toISOString()
+      }, { onConflict:'user_id' });
+      if(q.error) throw q.error;
+    }catch(err){ console.warn('Robiz cloud save:', err && err.message || err); }
+  }, 650);
+}
+async function robizLoadCloudSave(){
+  if(!robizSupabase || !robizUser) return;
+  var q = await robizSupabase.from('robiz_player_saves').select('save_data').eq('user_id', robizUser.id).maybeSingle();
+  if(q.error) throw q.error;
+  var data = q.data && q.data.save_data;
+  if(data && typeof data === 'object'){
+    var remoteSave = data.save && typeof data.save === 'object' ? data.save : data;
+    save = Object.assign({ coins:500, owned:['f_smile','s_blue','p_green'], daily:'', wheel:'', promos:[], recent:[] }, remoteSave);
+    if(!Array.isArray(save.owned)) save.owned = ['f_smile','s_blue','p_green'];
+    if(!Array.isArray(save.promos)) save.promos = [];
+    if(!Array.isArray(save.recent)) save.recent = [];
+    if(data.look && typeof data.look === 'object') look = Object.assign({}, look, data.look);
+    store('save', save); store('look', look);
+  }else{
+    persist();
+  }
+  updateBalance();
+  if(P && P.av) applyLook();
+}
 var dev = Object.assign({ inf:false, customItems:[], deletedItems:[], customPlaces:[], deletedPlaces:[], bans:[], credits:{}, seen:[], log:[] }, store('dev') || {});
 function devSave(){ store('dev', dev); }
 function devLog(t){ dev.log.unshift(new Date().toLocaleTimeString('ru-RU') + ' · ' + t); dev.log = dev.log.slice(0, 60); devSave(); }
@@ -3088,7 +3121,25 @@ function pageHome(pg){
   pg.appendChild(h('section', { class:'card daily' }, [
     h('div', { class:'gi' }, [ ico('gift', 30) ]),
     h('div', {}, [ h('h3', { text: can ? 'Ежедневная награда готова!' : 'Награда получена' }), h('p', { text: can ? 'Заходи каждый день и получай бесплатные монеты.' : 'Возвращайся завтра за новой наградой.' }) ]),
-    h('button', { class:'btn green', type:'button', disabled:!can, onclick:function(){ earn(25, 'daily'); save.daily = today(); persist(); hubToast('+25 монет'); renderPage(false); } }, [ can ? 'Получить 25' : 'Завтра' ])
+    h('button', { class:'btn green', type:'button', disabled:!can, onclick:async function(){
+      if(save.daily === today()) return;
+      this.disabled = true; this.textContent = 'Получаем…';
+      try{
+        if(!robizSupabase || !robizUser) throw new Error('Войдите в аккаунт для получения награды.');
+        var claim = await robizSupabase.rpc('robiz_claim_daily_reward');
+        if(claim.error) throw claim.error;
+        var result = Array.isArray(claim.data) ? claim.data[0] : claim.data;
+        if(result && result.claimed){
+          earn(25, 'daily'); hubToast('+25 монет получено!');
+        }else{
+          hubToast('Сегодняшняя награда уже получена.');
+        }
+        save.daily = today(); persist(); renderPage(false);
+      }catch(err){
+        hubToast('Награда не получена: ' + (err && err.message ? err.message : 'ошибка'));
+        this.disabled = false; this.textContent = 'Получить 25';
+      }
+    } }, [ can ? 'Получить 25' : 'Завтра' ])
   ]));
   pg.appendChild(stBanner());
   var fr = friendsList();
@@ -4129,6 +4180,7 @@ async function authSubmit(){
     $('nameInput').value = profile.nickname;
     activeAccount = profile.nickname.toLowerCase();
     try{ localStorage.setItem('robiz_active_user', activeAccount); }catch(e){}
+    await robizLoadCloudSave();
     store('name', profile.nickname);
     store('auth', {});
     startGame(true);

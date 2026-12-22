@@ -3436,6 +3436,10 @@ function enterGame(id){
   P.spawn = { x:g.spawn[0], y:g.spawn[1], z:g.spawn[2] };
   P.dead = false; P.emote = null; P.av.group.visible = true;
   respawn(); placeSetup(g);
+  // Snap the camera to the player's new spawn instead of retaining the hub/preview view.
+  cam.cur = cam.dist;
+  focus.set(P.pos.x, P.pos.y + 3.4, P.pos.z);
+  updateCamera(1/60);
   rush.on = (g.tpl || g.id) === 'rush'; pm = g.mods ? { grav:g.mods.grav || 1, speed:g.mods.speed || 1, jump:g.mods.jump || 1 } : { grav:1, speed:1, jump:1 }; rush.t = 90; rush.got = 0; rush.wait = 0; modebarUpdate();
   updateBoard(); setChatOpen(!isTouch);
   if(!welcomed){

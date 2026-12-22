@@ -924,8 +924,8 @@ function buildWorld(){
   addBox(-25, 6, 52, 9, 3, 9, 0x8bd16a);
   addBox(-25, 9, 52, 4, 3, 4, 0xf5c542);
 
-  /* hidden Project Eclipse easter egg */
-  var eclipseX=-25, eclipseZ=91;
+  /* hidden Project Eclipse easter egg — entrance beside the pyramid */
+  var eclipseX=-25, eclipseZ=68;
   addBox(eclipseX,5.5,eclipseZ,13,11,1.2,0x252b42,{solid:false});
   addBox(eclipseX-7,5.5,eclipseZ,1,13,2,0x5d70a8,{solid:false});
   addBox(eclipseX+7,5.5,eclipseZ,1,13,2,0x5d70a8,{solid:false});
@@ -941,23 +941,12 @@ function buildWorld(){
   eclipseCtx.fillText('PROJECT',384,170); eclipseCtx.fillText('ECLIPSE',384,255);
   eclipseCtx.font='28px Arial'; eclipseCtx.fillStyle='#aebbe8';
   eclipseCtx.fillText('A SECRET FROM ANOTHER WORLD',384,325);
-  eclipseCtx.font='22px Arial'; eclipseCtx.fillText('CLICK THE PORTAL TO VISIT',384,405);
+  eclipseCtx.font='22px Arial'; eclipseCtx.fillText('WALK INTO THE PORTAL',384,405);
   var eclipseSign=new THREE.Mesh(new THREE.PlaneGeometry(12.5,8.3),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(eclipseCanvas)}));
   eclipseSign.position.set(eclipseX,6.2,eclipseZ-0.72); scene.add(eclipseSign);
   var eclipsePortal=new THREE.Mesh(new THREE.TorusGeometry(4.2,0.28,12,64),new THREE.MeshBasicMaterial({color:0x91a7ff}));
   eclipsePortal.position.set(eclipseX,5.7,eclipseZ+0.9); eclipsePortal.rotation.y=Math.PI; scene.add(eclipsePortal);
-  var eclipseRay=new THREE.Raycaster(), eclipsePointer=new THREE.Vector2();
-  renderer.domElement.addEventListener('click',function(ev){
-    if(state!=='play') return;
-    var rect=renderer.domElement.getBoundingClientRect();
-    eclipsePointer.x=((ev.clientX-rect.left)/rect.width)*2-1;
-    eclipsePointer.y=-((ev.clientY-rect.top)/rect.height)*2+1;
-    eclipseRay.setFromCamera(eclipsePointer,camera);
-    if(eclipseRay.intersectObject(eclipseSign).length && P && Math.hypot(P.pos.x-eclipseX,P.pos.z-eclipseZ)<24){
-      window.open('https://jeff69rutenterteiment.github.io/PROJECT-ECLIPSE/','_blank','noopener');
-      hubToast('Открываю Project Eclipse…');
-    }
-  });
+  var eclipseEntered=false;
 
   /* decorative bricks */
   var palette = [0xc4281c, 0x2d7de0, 0xf5c542, 0x3fcf6b, 0xc06bff, 0xff8a3d, 0x37c8c0];
@@ -5237,6 +5226,12 @@ function frame(now){
     var n = Math.max(1, Math.ceil(dt / (1/90)));
     for(var i=0;i<n;i++) stepPlayer(dt / n);
     checkZones();
+    if(!eclipseEntered && P && Math.abs(P.pos.x-eclipseX)<4.8 && Math.abs(P.pos.z-eclipseZ)<4.8 && P.pos.y<13){
+      eclipseEntered=true;
+      hubToast('Переход в Project Eclipse…');
+      window.location.href='https://jeff69rutenterteiment.github.io/PROJECT-ECLIPSE/';
+      return;
+    }
     if(curGame && curGame.studio) stTouch();
   } else if(P && state === 'title') {
     P.speedFrac = 0; P.air = false;

@@ -2851,7 +2851,9 @@ function takeShots(){
   var W = 420, H = 262;
   try{
     renderer.setPixelRatio(1); renderer.setSize(W, H, false);
-    camera.aspect = W/H; camera.updateProjectionMatrix();
+    // Game-card screenshots must use their own camera. The live camera is reserved
+    // for the player; changing it here left the world camera at the last thumbnail.
+    var shotCam = new THREE.PerspectiveCamera(70, W/H, 0.3, 3200);
     sun.position.set(70, 120, 50); sun.target.position.set(0, 0, 0);
     actors.forEach(function(a){ animateActor(a, 0.016); });
     var defs = {
@@ -2859,10 +2861,10 @@ function takeShots(){
       pyramid:[[-4,18,78],[-25,5,50]], roof:[[-26,22,-2],[-52,8,-26]], forest:[[FX-45,17,FZ-205],[FX+25,4,FZ-90]]
     };
     Object.keys(defs).forEach(function(k){
-      camera.position.set(defs[k][0][0], defs[k][0][1], defs[k][0][2]);
-      camera.lookAt(defs[k][1][0], defs[k][1][1], defs[k][1][2]);
-      sky.position.copy(camera.position);
-      renderer.render(scene, camera);
+      shotCam.position.set(defs[k][0][0], defs[k][0][1], defs[k][0][2]);
+      shotCam.lookAt(defs[k][1][0], defs[k][1][1], defs[k][1][2]);
+      sky.position.copy(shotCam.position);
+      renderer.render(scene, shotCam);
       shots[k] = renderer.domElement.toDataURL('image/jpeg', 0.82);
     });
   }catch(e){}

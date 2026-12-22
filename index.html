@@ -2065,9 +2065,9 @@ function updateRobizCar(dt){
   if(joy.id !== null){ forward += -joy.vy; steer += joy.vx; }
   forward = clamp(forward,-1,1); steer = clamp(steer,-1,1);
   var ROBIZ_CAR_MAX_KMH = 120;
-  // Give 120 km/h real visual impact: 75 world units/s (player runs at about 16).
-  // Keep the same conversion for movement and the speedometer.
-  var ROBIZ_CAR_UNITS_PER_KMH = 75 / ROBIZ_CAR_MAX_KMH;
+  // High-speed tuning: 120 km/h maps to 120 world units/s for a much faster feel.
+  // The speedometer uses this same conversion, so the displayed speed stays accurate.
+  var ROBIZ_CAR_UNITS_PER_KMH = 120 / ROBIZ_CAR_MAX_KMH;
   var maxForwardSpeed = ROBIZ_CAR_MAX_KMH * ROBIZ_CAR_UNITS_PER_KMH;
   var maxReverseSpeed = 18;
   // Strong acceleration, firm braking, and gradual coast-down.

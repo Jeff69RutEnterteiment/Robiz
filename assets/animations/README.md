@@ -1,0 +1,1 @@
+# Animations\n\nSeparate animation exports can be stored here. Current idle, walk, run, and jump clips are defined in `../player.js`.\n

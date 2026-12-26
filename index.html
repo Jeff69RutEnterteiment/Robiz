@@ -1761,11 +1761,8 @@ function updateBot(a, dt){
   if(b.talkT > 0){ b.talkT -= dt; a.speedFrac = 0; if(P) a.faceT = Math.atan2(P.pos.x - a.pos.x, P.pos.z - a.pos.z); return; }
   b.chat -= dt;
   if(b.chat <= 0){
-    b.chat = rand(150, 480);
-    if(state === 'play' && !b.mute){
-      say(a, botPersona(a).rude && Math.random() < 0.4 ? pick(ANGRY_LINES) : (b.cheat && Math.random() < 0.4 ? pick(CHEAT_LINES) : pick(BOT_LINES)));
-      if(b.buddy && Math.random() < 0.5 && actors.indexOf(b.buddy) >= 0) setTimeout(function(){ if(state === 'play' && actors.indexOf(b.buddy) >= 0 && !b.buddy.bot.mute) say(b.buddy, pick(BOT_DEFAULT.concat(BOT_LINES2))); }, rand(2200, 5200));
-    }
+    b.chat = rand(100, 190);
+    if(state === 'play' && !b.mute) botSocialStart(a);
   }
   if(b.cheatPause > 0) b.cheatPause -= dt; else if(b.cheat && cheatStep(a, b, dt)) return;
   if(b.follow && P){
@@ -1804,12 +1801,21 @@ function updateBot(a, dt){
 var boardT = 0;
 function updateBoardSoon(){ if(boardT) return; boardT = setTimeout(function(){ boardT = 0; updateBoard(); }, 1500); }
 function botsRespond(text){
-  var near = bots.filter(function(b){ var dx = b.pos.x - P.pos.x, dz = b.pos.z - P.pos.z; return actors.indexOf(b) >= 0 && dx*dx + dz*dz < 3600; });
-  var pool = near.length >= 2 ? near : bots;
-  var cands = pool.slice().sort(function(){ return Math.random() - 0.5; }).slice(0, Math.random() < 0.6 ? 1 : 3);
-  cands.forEach(function(bot, idx){
-    setTimeout(function(){ if(state === 'play' && actors.indexOf(bot) >= 0) say(bot, botFallback(text, bot)); }, rand(1200, 2800) + idx*1600);
+  if(!robizUser || !robizSupabase || botSocialBusy || Date.now() < botSocialAt) return;
+  var near = bots.filter(function(b){
+    if(actors.indexOf(b) < 0 || !b.bot || b.bot.mute || b.bot.frozen) return false;
+    var dx=b.pos.x-P.pos.x, dz=b.pos.z-P.pos.z;
+    return dx*dx+dz*dz<3600;
   });
+  if(!near.length) return;
+  var bot=pick(near);
+  botSocialBusy=true; botSocialAt=Date.now()+18000;
+  setTimeout(function(){
+    if(state!=='play' || actors.indexOf(bot)<0){botSocialBusy=false;return;}
+    botAsk(bot,'Игрок '+(P&&P.name?P.name:'Игрок')+' написал в общий чат: «'+String(text).slice(0,180)+'». Ответь ему по смыслу коротко и естественно, как участник Robiz.',null,null).then(function(r){
+      if(!r.fb && r.text && state==='play' && actors.indexOf(bot)>=0) say(bot,r.text);
+    }).finally(function(){botSocialBusy=false;});
+  },rand(900,1700));
 }
 function usedNames(){ return bots.map(function(a){ return a.name; }).concat(actors.map(function(a){ return a.name; })); }
 function freeBotName(){
@@ -2402,6 +2408,7 @@ fsSync();
 
 /* ---------- разговор с ботами (ИИ через capability sample) ---------- */
 var AI = { turns:{}, busy:false, ctl:null };
+var botSocialBusy = false, botSocialAt = 0;
 var PERS_NICE = [
   { k:'добрый', w:5, d:'добрый, вежливый и доброжелательный: говорит «пожалуйста» и «спасибо», уважительно, поддерживает и хвалит, охотно помогает' },
   { k:'весёлый', w:3, d:'весёлый шутник, любит каламбуры, подкалывает по-доброму' },
@@ -2485,6 +2492,31 @@ function botAsk(a, text, onText, od){
     console.warn('Robiz Groq AI:',e);
     return {text:od ? orderFallback(a, od) : botFallback(text, a),fb:true,err:'Groq ИИ пока недоступен. Проверь настройки Supabase.'};
   });
+}
+function botSocialStart(a){
+  if(!robizUser || !robizSupabase || botSocialBusy || Date.now() < botSocialAt || state !== 'play') return;
+  if(!a || actors.indexOf(a)<0 || !a.bot || a.bot.mute || a.bot.frozen) return;
+  var partner=null, best=30*30;
+  for(var i=0;i<bots.length;i++){
+    var q=bots[i]; if(q===a || actors.indexOf(q)<0 || !q.bot || q.bot.mute || q.bot.frozen) continue;
+    var dx=q.pos.x-a.pos.x, dz=q.pos.z-a.pos.z, d=dx*dx+dz*dz;
+    if(d<best){best=d;partner=q;}
+  }
+  if(!partner) return;
+  botSocialBusy=true; botSocialAt=Date.now()+90000;
+  var firstPrompt='Ты стоишь рядом с NPC '+partner.name+'. Начни с ним короткий естественный разговор на тему Robiz, прогулки, оби или Coin Rush. Это именно реплика в общий чат, без описания действий и без кавычек. Не обращайся к человеку-игроку.';
+  botAsk(a,firstPrompt,null,null).then(function(first){
+    if(first.fb || !first.text || state!=='play' || actors.indexOf(a)<0 || actors.indexOf(partner)<0) return;
+    say(a,first.text);
+    a.bot.talkT=Math.max(a.bot.talkT||0,3);
+    setTimeout(function(){
+      if(state!=='play' || actors.indexOf(partner)<0 || actors.indexOf(a)<0 || partner.bot.mute) {botSocialBusy=false;return;}
+      var replyPrompt='NPC '+a.name+' только что написал тебе в общий чат: «'+first.text.slice(0,180)+'». Ответь именно на эту реплику по смыслу, как собеседник в Robiz. Коротко, естественно, без случайных слов и без кавычек.';
+      botAsk(partner,replyPrompt,null,null).then(function(second){
+        if(!second.fb && second.text && state==='play' && actors.indexOf(partner)>=0) say(partner,second.text);
+      }).finally(function(){botSocialBusy=false;});
+    },rand(3200,5200));
+  }).catch(function(){botSocialBusy=false;});
 }
 function chatAsk(a, msg){
   if(AI.busy){ toast('Подождите, бот ещё отвечает'); return; }

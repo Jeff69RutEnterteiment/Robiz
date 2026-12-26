@@ -13,9 +13,9 @@ const json = (body: unknown, status = 200) =>
 
 function redactForMemory(value: string) {
   return String(value || "")
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[почта скрыта]")
-    .replace(/(?:\\+?\\d[\\d\\s().-]{7,}\\d)/g, "[номер скрыт]")
-    .replace(/(?:пароль|password|passcode|код подтверждения)\\s*(?:это|:|=)?\\s*[^,.!?;]{1,80}/gi, "[секрет скрыт]");
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[почта скрыта]")
+    .replace(/(?:\+?\d[\d\s().-]{7,}\d)/g, "[номер скрыт]")
+    .replace(/(?:пароль|password|passcode|код подтверждения)\s*(?:это|:|=)?\s*[^,.!?;]{1,80}/gi, "[секрет скрыт]");
 }
 
 Deno.serve(async (req: Request) => {

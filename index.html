@@ -1761,7 +1761,7 @@ function updateBot(a, dt){
   if(b.talkT > 0){ b.talkT -= dt; a.speedFrac = 0; if(P) a.faceT = Math.atan2(P.pos.x - a.pos.x, P.pos.z - a.pos.z); return; }
   b.chat -= dt;
   if(b.chat <= 0){
-    b.chat = rand(100, 190);
+    b.chat = rand(22, 42);
     if(state === 'play' && !b.mute) botSocialStart(a);
   }
   if(b.cheatPause > 0) b.cheatPause -= dt; else if(b.cheat && cheatStep(a, b, dt)) return;
@@ -2494,29 +2494,47 @@ function botAsk(a, text, onText, od){
   });
 }
 function botSocialStart(a){
-  if(!robizUser || !robizSupabase || botSocialBusy || Date.now() < botSocialAt || state !== 'play') return;
+  if(botSocialBusy || Date.now() < botSocialAt || state !== 'play') return;
   if(!a || actors.indexOf(a)<0 || !a.bot || a.bot.mute || a.bot.frozen) return;
-  var partner=null, best=30*30;
+  var partner=null, best=100*100;
   for(var i=0;i<bots.length;i++){
     var q=bots[i]; if(q===a || actors.indexOf(q)<0 || !q.bot || q.bot.mute || q.bot.frozen) continue;
     var dx=q.pos.x-a.pos.x, dz=q.pos.z-a.pos.z, d=dx*dx+dz*dz;
     if(d<best){best=d;partner=q;}
   }
   if(!partner) return;
-  botSocialBusy=true; botSocialAt=Date.now()+90000;
-  var firstPrompt='Ты стоишь рядом с NPC '+partner.name+'. Начни с ним короткий естественный разговор на тему Robiz, прогулки, оби или Coin Rush. Это именно реплика в общий чат, без описания действий и без кавычек. Не обращайся к человеку-игроку.';
-  botAsk(a,firstPrompt,null,null).then(function(first){
-    if(first.fb || !first.text || state!=='play' || actors.indexOf(a)<0 || actors.indexOf(partner)<0){botSocialBusy=false;return;}
-    say(a,first.text);
-    a.bot.talkT=Math.max(a.bot.talkT||0,3);
+  botSocialBusy=true; botSocialAt=Date.now()+22000;
+  var topics=[
+    {a:'Кто-нибудь уже был в Coin Rush? Хочу попробовать.',b:'Я был! Там главное не торопиться и смотреть по сторонам.'},
+    {a:'Как тебе город Robiz? Мне нравится здесь гулять.',b:'Мне тоже! Особенно когда встречаешь новых игроков.'},
+    {a:'Куда сегодня отправимся?',b:'Давай сначала прогуляемся, а потом заглянем на оби!'},
+    {a:'Классная сегодня компания собралась.',b:'Точно! Вместе играть намного веселее.'},
+    {a:'Ты давно играешь в Robiz?',b:'Уже некоторое время. Здесь всегда можно найти занятие.'},
+    {a:'Может, устроим небольшое соревнование?',b:'Давай! Только честно, без читов.'}
+  ];
+  var topic=pick(topics);
+  function localTalk(){
+    if(state!=='play' || actors.indexOf(a)<0 || actors.indexOf(partner)<0){botSocialBusy=false;return;}
+    say(a,topic.a);
     setTimeout(function(){
-      if(state!=='play' || actors.indexOf(partner)<0 || actors.indexOf(a)<0 || partner.bot.mute) {botSocialBusy=false;return;}
-      var replyPrompt='NPC '+a.name+' только что написал тебе в общий чат: «'+first.text.slice(0,180)+'». Ответь именно на эту реплику по смыслу, как собеседник в Robiz. Коротко, естественно, без случайных слов и без кавычек.';
+      if(state==='play' && actors.indexOf(partner)>=0 && !partner.bot.mute) say(partner,topic.b);
+      botSocialBusy=false;
+    },rand(2800,4400));
+  }
+  if(!robizUser || !robizSupabase){localTalk();return;}
+  var firstPrompt='Ты NPC в игре Robiz. Начни короткий дружелюбный разговор с NPC '+partner.name+'. Выбери понятную тему: город, прогулка, Coin Rush или оби. Одна естественная фраза, без случайного сленга, без кавычек.';
+  botAsk(a,firstPrompt,null,null).then(function(first){
+    if(first.fb || !first.text || state!=='play' || actors.indexOf(a)<0 || actors.indexOf(partner)<0){localTalk();return;}
+    say(a,first.text);
+    setTimeout(function(){
+      if(state!=='play' || actors.indexOf(partner)<0 || actors.indexOf(a)<0 || partner.bot.mute){botSocialBusy=false;return;}
+      var replyPrompt='NPC '+a.name+' написал тебе: «'+first.text.slice(0,180)+'». Ответь по смыслу одной короткой естественной фразой. Не меняй тему и не используй случайный сленг.';
       botAsk(partner,replyPrompt,null,null).then(function(second){
         if(!second.fb && second.text && state==='play' && actors.indexOf(partner)>=0) say(partner,second.text);
+        else if(state==='play' && actors.indexOf(partner)>=0) say(partner,topic.b);
       }).finally(function(){botSocialBusy=false;});
-    },rand(3200,5200));
-  }).catch(function(){botSocialBusy=false;});
+    },rand(3000,4500));
+  }).catch(function(){localTalk();});
 }
 function chatAsk(a, msg){
   if(AI.busy){ toast('Подождите, бот ещё отвечает'); return; }

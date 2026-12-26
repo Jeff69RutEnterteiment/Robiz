@@ -1565,7 +1565,7 @@ var BOT_NAMES = (function(){
     var k = n.toLowerCase(); if(seen[k]) return; seen[k] = 1; out.push(n);
   }
   var guard = 0;
-  while(out.length < 260 && guard++ < 4000){
+  while(out.length < 1400 && guard++ < 30000){
     var f = first[R(first.length)], w = word[R(word.length)], k = nick[R(nick.length)], t = R(10);
     if(t === 0) add(f + (2003 + R(11)));
     else if(t === 1) add(f + '_' + w);
@@ -5975,13 +5975,13 @@ buildForest();
 initPlayer(store('name') || 'Player');
 bots.length = 0;
 (function(){
+  // Generate a large pool of player-like random nicknames, then choose from names
+  // that are not banned. This avoids generic RobizNPC1/2/3 fallback names.
   var names = BOT_NAMES.filter(function(n){ return !isBanned(n); }).sort(function(){ return Math.random() - 0.5; }).slice(0, BOT_MAX);
-  // Keep the full town population even if many generated default nicknames were banned.
-  // Fill missing slots with fresh unique NPC names, without reusing banned names.
-  var fallbackId = 1;
-  while(names.length < BOT_MAX && fallbackId < 10000){
-    var candidate = 'RobizNPC' + fallbackId++;
-    if(!isBanned(candidate) && names.indexOf(candidate) < 0 && cleanName(candidate) === candidate) names.push(candidate);
+  if(names.length < BOT_MAX){
+    var available = BOT_NAMES.filter(function(n){ return !isBanned(n) && names.indexOf(n) < 0; });
+    available.sort(function(){ return Math.random() - 0.5; });
+    names = names.concat(available.slice(0, BOT_MAX - names.length));
   }
   names.slice(0, 15).forEach(createBot);
   createMelancholyBot();

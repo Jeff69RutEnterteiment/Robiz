@@ -1786,6 +1786,30 @@ function botBlocked(x, z){
   }
   return false;
 }
+function checkBotLava(a){
+  if(!a || !a.bot || a.bot.special || a.bot.lavaDead || state!=='play') return;
+  for(var i=0;i<lavas.length;i++){
+    var L=lavas[i];
+    if(a.pos.x>L.x0 && a.pos.x<L.x1 && a.pos.z>L.z0 && a.pos.z<L.z1 &&
+       a.pos.y<L.top && (L.bot===undefined || a.pos.y+HEIGHT>L.bot)){
+      var b=a.bot;
+      b.lavaDead=true; a.speedFrac=0; a.av.group.visible=false; a.tag.el.style.display='none';
+      burst(a.pos.x,a.pos.y+1.5,a.pos.z,[a.look.skin,a.look.shirt,a.look.pants],10,18,0.5,1.3);
+      SFX.die();
+      setTimeout(function(actor){
+        return function(){
+          if(actors.indexOf(actor)<0 || !actor.bot) return;
+          actor.pos.set(actor.bot.spawnX,0,actor.bot.spawnZ);
+          actor.bot.vy=0; actor.bot.jump=rand(3,8); actor.bot.lavaDead=false;
+          actor.av.group.visible=actorDisplayAllowed(actor);
+          actor.tag.el.style.display=actorDisplayAllowed(actor)?'':'none';
+          newBotTarget(actor.bot);
+        };
+      }(a),1600);
+      return;
+    }
+  }
+}
 function keepBotAwayFromEclipse(a, prevX, prevZ){
   // Тихий_Ноль знает CMD и обошёл это правило: запретная зона на него не действует.
   if(!a || !a.bot || a.bot.special || !a.pos) return;
@@ -1922,7 +1946,7 @@ function createBot(name){
   var hub = Math.floor(Math.random() * BOT_HUBS.length), hb = BOT_HUBS[hub], ang = rand(0, Math.PI*2), r = Math.sqrt(Math.random()) * hb[2];
   a.pos.set(hb[0] + Math.cos(ang)*r, 0, hb[1] + Math.sin(ang)*r);
   var q = Math.random(), kind = q < 0.5 ? 'walker' : q < 0.7 ? 'idle' : q < 0.85 ? 'jumper' : q < 0.95 ? 'dancer' : 'runner';
-  a.bot = { kind:kind, hub:hub, buddy:null, tx:0, tz:0, wait:rand(0,6), speed:kind === 'runner' ? rand(14, 16) : rand(9, 14.5), vy:0, chat:rand(20, 420), jump:kind === 'jumper' ? rand(1.5, 5) : rand(6, 30), coinT:rand(10,30), waved:-999 };
+  a.bot = { kind:kind, hub:hub, buddy:null, tx:0, tz:0, spawnX:a.pos.x, spawnZ:a.pos.z, lavaDead:false, wait:rand(0,6), speed:kind === 'runner' ? rand(14, 16) : rand(9, 14.5), vy:0, chat:rand(20, 420), jump:kind === 'jumper' ? rand(1.5, 5) : rand(6, 30), coinT:rand(10,30), waved:-999 };
   if(bots.length > 1 && Math.random() < 0.3) a.bot.buddy = pick(bots);
   newBotTarget(a.bot);
   a.stats.coins = Math.floor(rand(0, 40) * (Math.random() < 0.2 ? 6 : 1)); a.stats.stage = Math.random() < 0.5 ? 0 : Math.floor(rand(1,4));
@@ -5860,7 +5884,7 @@ function frame(now){
 
   netTick(dt);
   if(!robizQuietZeroDeleted && !bots.some(function(b){return b.bot && b.bot.special;}) && !actors.some(function(a){return a.bot && a.bot.special;})) createMelancholyBot();
-  bots.forEach(function(b){ if(actors.indexOf(b) >= 0){ var prevX=b.pos.x, prevZ=b.pos.z; updateBot(b, dt); if(actors.indexOf(b) >= 0) keepBotAwayFromEclipse(b, prevX, prevZ); } });
+  bots.forEach(function(b){ if(actors.indexOf(b) >= 0){ var prevX=b.pos.x, prevZ=b.pos.z; updateBot(b, dt); if(actors.indexOf(b) >= 0){ checkBotLava(b); keepBotAwayFromEclipse(b, prevX, prevZ); } } });
   updateParticles(dt);
   robizUpdateSandEffects(dt);
 

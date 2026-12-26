@@ -26,6 +26,8 @@ Deno.serve(async (req: Request) => {
     } catch { /* use the legacy key fallback above */ }
   }
   const groqKey = Deno.env.get("GROQ_API_KEY");
+  const aiModel = Deno.env.get("AI_MODEL") || "openai/gpt-oss-120b";
+  const aiBaseUrl = Deno.env.get("AI_BASE_URL") || "https://api.groq.com/openai/v1/chat/completions";
   if (!token || !supabaseUrl || !publishableKey) return json({ error: "Требуется войти в Robiz." }, 401);
   if (!groqKey) return json({ error: "ИИ пока не настроен: отсутствует ключ Groq." }, 503);
 
@@ -67,12 +69,12 @@ Deno.serve(async (req: Request) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25000);
   try {
-    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const groqRes = await fetch(aiBaseUrl, {
       method: "POST",
       signal: controller.signal,
       headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "openai/gpt-oss-120b",
+        model: aiModel,
         messages: [{ role: "system", content: system }, ...safeMessages],
         temperature: 0.85,
         max_tokens: 120,

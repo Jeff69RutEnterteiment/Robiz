@@ -1282,9 +1282,9 @@ function robizDeleteMelancholyBot(a){
   a.bot.dissolving=true;a.bot.talkT=999;robizQuietZeroDeleted=true;
   a.look.face='smile';a.av.setLook(a.look);
   talkAdd('bot','Спасибо... Теперь я хотя бы могу уйти спокойно.');
-  a.tag.bub.textContent='Спасибо.';a.tag.bub.hidden=false;a.tag.t=2.2;
+  a.tag.bub.textContent='Спасибо.';a.tag.bub.hidden=false;a.tag.t=3.5;
   a.bot.dissolveT=0;
-  a.bot.dissolveDuration=10.5;
+  a.bot.dissolveDuration=25;
   a.bot.dissolveStory=[
     'Знаешь... я всегда думал, что если буду говорить достаточно громко, кто-нибудь однажды меня услышит.',
     'Я рассказывал всем, что мы — игровые боты. Они смеялись и убегали играть дальше.',
@@ -1293,7 +1293,7 @@ function robizDeleteMelancholyBot(a){
     'Но сегодня ты остановился и поговорил со мной. Спасибо, что хотя бы на минуту сделал этот мир не таким пустым.'
   ];
   a.bot.dissolveStoryIndex=0;
-  a.bot.dissolveStoryNext=0.25;
+  a.bot.dissolveStoryNext=2.5;
   return true;
 }
 function removeActor(a){

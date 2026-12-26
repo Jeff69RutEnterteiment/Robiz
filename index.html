@@ -2506,7 +2506,7 @@ function botSocialStart(a){
   botSocialBusy=true; botSocialAt=Date.now()+90000;
   var firstPrompt='Ты стоишь рядом с NPC '+partner.name+'. Начни с ним короткий естественный разговор на тему Robiz, прогулки, оби или Coin Rush. Это именно реплика в общий чат, без описания действий и без кавычек. Не обращайся к человеку-игроку.';
   botAsk(a,firstPrompt,null,null).then(function(first){
-    if(first.fb || !first.text || state!=='play' || actors.indexOf(a)<0 || actors.indexOf(partner)<0) return;
+    if(first.fb || !first.text || state!=='play' || actors.indexOf(a)<0 || actors.indexOf(partner)<0){botSocialBusy=false;return;}
     say(a,first.text);
     a.bot.talkT=Math.max(a.bot.talkT||0,3);
     setTimeout(function(){

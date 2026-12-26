@@ -2660,7 +2660,7 @@ function talkOpen(a){
   $('talkname').textContent = a.name; $('talkchar').textContent = 'игрок на базе ИИ · характер: ' + botPersona(a).k; $('talklog').textContent = ''; $('talk').hidden = false; $('btn-talk').hidden = true; $('hint').style.visibility = 'hidden';
   var h0 = AI.turns[a.name] || [];
   h0.slice(-6).forEach(function(m){ talkAdd(m.role === 'user' ? 'me' : 'bot', m.content); });
-  talkAdd('sys', robizUser ? 'Напишите сообщение, ' + a.name + ' ответит через Groq AI.' : 'Войдите в аккаунт, чтобы включить ИИ-диалог.');
+  talkAdd('sys', robizUser ? 'Напишите сообщение, ' + a.name + ' ответит через Groq AI. Диалог сохраняется в памяти NPC вашего аккаунта.' : 'Войдите в аккаунт, чтобы включить ИИ-диалог.');
   keys = {}; jumpHeld = false; clearJoy();
   setTimeout(function(){ $('talkinput').focus(); }, 50);
 }

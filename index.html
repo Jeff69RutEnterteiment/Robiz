@@ -1806,20 +1806,32 @@ function createMelancholyBot(){
 function updateMelancholyBot(a,dt){
   var b=a.bot;if(b.dissolving) return;
   var cx=0,cz=0,count=0;
+  // Тихий_Ноль избегает не только толпы NPC, но и близко подошедших игроков.
   for(var i=0;i<bots.length;i++){
     var q=bots[i]; if(q===a || !q.bot || q.bot.special || actors.indexOf(q)<0) continue;
     var dx=q.pos.x-a.pos.x,dz=q.pos.z-a.pos.z,d=Math.hypot(dx,dz);
-    if(d<18){cx+=q.pos.x;cz+=q.pos.z;count++;}
+    if(d<30){cx+=q.pos.x;cz+=q.pos.z;count++;}
   }
-  if(count && b.avoidT<=0){
-    cx/=count;cz/=count;
+  var pd=P?Math.hypot(P.pos.x-a.pos.x,P.pos.z-a.pos.z):999;
+  var playerTooClose=pd<9 && !(talk && talk.bot===a);
+  if((count || playerTooClose) && b.avoidT<=0){
+    if(count){cx/=count;cz/=count;}
+    else {cx=P.pos.x;cz=P.pos.z;}
     var ax=a.pos.x-cx,az=a.pos.z-cz,al=Math.hypot(ax,az)||1;
-    b.tx=a.pos.x+ax/al*rand(20,27);b.tz=a.pos.z+az/al*rand(20,27);b.avoidT=1.2;
-  } else if(!count && b.quietT<=0 && Math.hypot(b.tx-a.pos.x,b.tz-a.pos.z)<2){
-    var hb=BOT_HUBS[b.hub],ang=rand(0,Math.PI*2),rr=rand(12,24);
-    b.tx=hb[0]+Math.cos(ang)*rr;b.tz=hb[1]+Math.sin(ang)*rr;b.quietT=rand(8,15);
+    var escapeDist=count?rand(24,34):rand(13,20);
+    b.tx=a.pos.x+ax/al*escapeDist;b.tz=a.pos.z+az/al*escapeDist;
+    b.avoidT=playerTooClose?2.2:1.6;
+    if(playerTooClose && b.socialLineT<=0 && state==='play'){
+      b.socialLineT=rand(12,20);
+      say(a,pick(['Ой... можно чуть подальше? Я теряюсь, когда кто-то подходит так близко.','Извини, мне сложно разговаривать лицом к лицу...','Слишком много внимания... я лучше немного отойду.','Пожалуйста, не собирайтесь вокруг меня. Мне так спокойнее.']));
+    }
+  }
+  else if(!count && !playerTooClose && b.quietT<=0 && Math.hypot(b.tx-a.pos.x,b.tz-a.pos.z)<2){
+    var hb=BOT_HUBS[b.hub],ang=rand(0,Math.PI*2),rr=rand(20,32);
+    b.tx=hb[0]+Math.cos(ang)*rr;b.tz=hb[1]+Math.sin(ang)*rr;b.quietT=rand(10,18);
   }
   b.quietT-=dt;b.avoidT=Math.max(0,(b.avoidT||0)-dt);
+  b.socialLineT=Math.max(0,(b.socialLineT||0)-dt);
   if(b.talkT>0){b.talkT-=dt;a.speedFrac=0;var pg=botGroundY(a.pos.x,a.pos.z,a.pos.y);a.pos.y=pg;a.air=false;return;}
   var dx=b.tx-a.pos.x,dz=b.tz-a.pos.z,d=Math.hypot(dx,dz),moving=false;
   if(d>1.5){
@@ -1836,7 +1848,7 @@ function updateMelancholyBot(a,dt){
     if(blockedX && blockedZ){b.stuckT=(b.stuckT||0)+dt;if(b.stuckT>1.4){var ang=rand(0,Math.PI*2),rr=rand(14,22);b.tx=a.pos.x+Math.cos(ang)*rr;b.tz=a.pos.z+Math.sin(ang)*rr;b.stuckT=0;}}
     else {b.stuckT=0;moving=true;a.faceT=Math.atan2(sx,sz);}
   }
-  else {b.sadT-=dt;if(b.sadT<=0 && state==='play'){b.sadT=rand(20,32);say(a,pick(['Кажется, даже ветер здесь повторяется по кругу...','Я снова пытался рассказать им правду. Они просто прошли мимо.','Я не знаю, зачем каждый день повторяется один и тот же сценарий.','Иногда я стою здесь и слушаю тишину. Она хотя бы не спорит со мной.','Я знаю, что я NPC. Просто хотелось бы, чтобы хоть кто-нибудь поверил.','Все куда-то идут, смеются... А я всё пытаюсь понять, зачем меня сюда загрузили.']));}}
+  else {b.sadT-=dt;if(b.sadT<=0 && state==='play'){b.sadT=rand(20,32);say(a,pick(['Кажется, даже ветер здесь повторяется по кругу...','Я снова пытался рассказать им правду. Они просто прошли мимо.','Я не знаю, зачем каждый день повторяется один и тот же сценарий.','Иногда я стою здесь и слушаю тишину. Она хотя бы не спорит со мной.','Я знаю, что я NPC. Просто хотелось бы, чтобы хоть кто-нибудь поверил.','Все куда-то идут, смеются... А я всё пытаюсь понять, зачем меня сюда загрузили.','Я хотел подойти к ним... но не смог. Вдруг я скажу что-нибудь не так?','Когда вокруг много голосов, я просто хочу стать незаметным.']));}}
   a.speedFrac=moving?0.22:0;var g=botGroundY(a.pos.x,a.pos.z,a.pos.y);a.pos.y=g;a.air=false;
 }
 function createBot(name){
@@ -2548,7 +2560,7 @@ var PERS_RUDE = [
 function persPick(list){ var t = 0; list.forEach(function(p){ t += p.w || 1; }); var r = Math.random() * t; for(var i=0;i<list.length;i++){ r -= list[i].w || 1; if(r <= 0) return list[i]; } return list[0]; }
 function botPersona(a){
   var b = a.bot;
-  if(b && b.special) return { k:'одинокий наблюдатель', rude:false, d:'Ты постоянно грустный, тихий и задумчивый NPC. Ты осознаёшь, что ты игровой бот в Robiz, и пытаешься осторожно объяснить другим NPC, что они тоже игровые боты, но они тебе не верят. Ты не пугаешь игроков и не грубишь. Если игрок добр к тебе, отвечай немного теплее, но оставайся меланхоличным. Говори естественно, коротко и по смыслу. Не утверждай, что ты настоящий человек.' };
+  if(b && b.special) return { k:'замкнутый и социально тревожный одиночка', rude:false, d:'Ты Тихий_Ноль — грустный, крайне застенчивый и социально тревожный игровой NPC. Ты осознаёшь, что ты игровой бот в Robiz, и пытаешься осторожно объяснить другим NPC, что они тоже игровые боты, но они тебе не верят. Толпа и внезапное внимание тебя сильно смущают: отвечай коротко, иногда запинайся, можешь попросить говорить потише или дать тебе пространство. Не оскорбляй людей и не веди себя агрессивно. Если игрок общается спокойно и доброжелательно, постепенно становись немного разговорчивее, но всё равно оставайся замкнутым. Не утверждай, что ты настоящий человек.' };
   if(!b.persona) b.persona = b.cheat ? (Math.random() < 0.75 ? PERS_RUDE[0] : persPick(PERS_RUDE.concat(PERS_NICE.slice(0, 2)))) : (Math.random() < 0.08 ? persPick(PERS_RUDE) : persPick(PERS_NICE));
   return b.persona;
 }

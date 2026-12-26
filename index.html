@@ -2401,8 +2401,7 @@ document.addEventListener('fullscreenchange', fsSync); document.addEventListener
 fsSync();
 
 /* ---------- разговор с ботами (ИИ через capability sample) ---------- */
-var AI = { sample:null, turns:{}, busy:false, ctl:null };
-try{ if(window.claude && window.claude.use) window.claude.use('sample').then(function(sm){ AI.sample = sm || null; }, function(){}); }catch(e){}
+var AI = { turns:{}, busy:false, ctl:null };
 var PERS_NICE = [
   { k:'добрый', w:5, d:'добрый, вежливый и доброжелательный: говорит «пожалуйста» и «спасибо», уважительно, поддерживает и хвалит, охотно помогает' },
   { k:'весёлый', w:3, d:'весёлый шутник, любит каламбуры, подкалывает по-доброму' },
@@ -2462,19 +2461,29 @@ function cleanReply(t){ return filterText(String(t || '')).replace(/^["«]+|["»
 var AI_PERM = { not_granted:1, sampling_disabled:1, not_declared:1, capability_disabled:1, capability_removed:1 };
 function botAsk(a, text, onText, od){
   var hist = AI.turns[a.name] || (AI.turns[a.name] = []);
-  if(!AI.sample) return Promise.resolve({ text:od ? orderFallback(a, od) : botFallback(text, a), fb:true });
-  AI.ctl = new AbortController();
-  var input = [{ role:'user', content:botRules(a) }].concat(hist.slice(-12), [{ role:'user', content:od ? text + '\n\n' + od.note : text }]);
-  return AI.sample(input, { modelTier:'quick', cache:false, signal:AI.ctl.signal, onText:onText ? function(u){ onText({ text:cleanReply(u.text) }); } : undefined }).then(function(r){
-    var out = cleanReply(r.text) || '...';
+  var userText = od ? text + '\n\n' + od.note : text;
+  if(!robizSupabase || !robizUser) return Promise.resolve({ text:od ? orderFallback(a, od) : botFallback(text, a), fb:true, err:'Войди в аккаунт Robiz, чтобы общаться с ИИ.' });
+  var messages = hist.slice(-10).concat([{ role:'user', content:userText }]);
+  return robizSupabase.functions.invoke('robiz-ai', {
+    body:{
+      botName:a.name,
+      playerName:P && P.name ? P.name : 'Игрок',
+      persona:botPersona(a).d,
+      coins:a.stats.coins,
+      stage:a.stats.stage,
+      messages:messages
+    }
+  }).then(function(result){
+    if(result.error) throw result.error;
+    var out = cleanReply(result.data && result.data.text);
+    if(!out) throw new Error('Пустой ответ ИИ');
     hist.push({ role:'user', content:text }, { role:'assistant', content:out });
     if(hist.length > 24) hist.splice(0, hist.length - 24);
-    return { text:out };
-  }, function(e){
-    var code = (e && e.code) || 'upstream_error';
-    if(code === 'cancelled') return { text:null, cancelled:true };
-    if(AI_PERM[code]) AI.sample = null;
-    return { text:od ? orderFallback(a, od) : botFallback(text, a), fb:true };
+    if(onText) onText({text:out});
+    return {text:out};
+  }).catch(function(e){
+    console.warn('Robiz Groq AI:',e);
+    return {text:od ? orderFallback(a, od) : botFallback(text, a),fb:true,err:'Groq ИИ пока недоступен. Проверь настройки Supabase.'};
   });
 }
 function chatAsk(a, msg){
@@ -2563,7 +2572,7 @@ function talkOpen(a){
   $('talkname').textContent = a.name; $('talkchar').textContent = 'игрок на базе ИИ · характер: ' + botPersona(a).k; $('talklog').textContent = ''; $('talk').hidden = false; $('btn-talk').hidden = true; $('hint').style.visibility = 'hidden';
   var h0 = AI.turns[a.name] || [];
   h0.slice(-6).forEach(function(m){ talkAdd(m.role === 'user' ? 'me' : 'bot', m.content); });
-  talkAdd('sys', AI.sample ? 'Напишите сообщение, ' + a.name + ' ответит.' : 'ИИ недоступен в этом окне: бот отвечает простыми фразами.');
+  talkAdd('sys', robizUser ? 'Напишите сообщение, ' + a.name + ' ответит через Groq AI.' : 'Войдите в аккаунт, чтобы включить ИИ-диалог.');
   keys = {}; jumpHeld = false; clearJoy();
   setTimeout(function(){ $('talkinput').focus(); }, 50);
 }
@@ -2591,7 +2600,7 @@ $('talkform').addEventListener('submit', function(e){
     if(r.cancelled){ pb.remove(); return; }
     if(!r.text){ pb.remove(); talkAdd('sys', r.err); return; }
     pb.textContent = r.text; a.tag.bub.textContent = r.text; a.tag.bub.hidden = false; a.tag.t = 6; if(!a.bot.ordered) a.bot.talkT = 45;
-    if(r.fb && !talk.noted){ talk.noted = true; talkAdd('sys', 'ИИ-ответы недоступны (нужно разрешить Claude для этой страницы), бот отвечает шаблонами.'); }
+    if(r.fb && !talk.noted){ talk.noted = true; talkAdd('sys', 'Groq ИИ недоступен: бот пока отвечает обычными фразами.'); }
     $('talklog').scrollTop = 1e6;
   });
 });

@@ -2642,7 +2642,7 @@ function botAsk(a, text, onText, od){
   var userText = od ? text + '\n\n' + od.note : text;
   if(!robizSupabase || !robizUser) return Promise.resolve({ text:od ? orderFallback(a, od) : botFallback(text, a), fb:true, err:'Войди в аккаунт Robiz, чтобы общаться с ИИ.' });
   var messages = hist.slice(-10).concat([{ role:'user', content:userText }]);
-  return robizSupabase.functions.invoke('robiz-ai', {
+  return robizSupabase.functions.invoke('rapid-endpoint', {
     body:{
       botName:a.name,
       playerName:P && P.name ? P.name : 'Игрок',

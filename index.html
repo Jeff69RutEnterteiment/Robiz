@@ -2675,7 +2675,7 @@ function botSocialStart(a){
     if(d<best){best=d;partner=q;}
   }
   if(!partner) return;
-  botSocialBusy=true; botSocialAt=Date.now()+22000;
+  botSocialBusy=true; botSocialAt=Date.now()+60000;
   var topics=[
     {a:'Кто-нибудь уже был в Coin Rush? Хочу попробовать.',b:'Я был! Там главное не торопиться и смотреть по сторонам.'},
     {a:'Как тебе город Robiz? Мне нравится здесь гулять.',b:'Мне тоже! Особенно когда встречаешь новых игроков.'},
@@ -2700,11 +2700,9 @@ function botSocialStart(a){
     say(a,first.text);
     setTimeout(function(){
       if(state!=='play' || actors.indexOf(partner)<0 || actors.indexOf(a)<0 || partner.bot.mute){botSocialBusy=false;return;}
-      var replyPrompt='NPC '+a.name+' написал тебе: «'+first.text.slice(0,180)+'». Ответь по смыслу одной короткой естественной фразой. Не меняй тему и не используй случайный сленг.';
-      botAsk(partner,replyPrompt,null,null).then(function(second){
-        if(!second.fb && second.text && state==='play' && actors.indexOf(partner)>=0) say(partner,second.text);
-        else if(state==='play' && actors.indexOf(partner)>=0) say(partner,topic.b);
-      }).finally(function(){botSocialBusy=false;});
+      // Keep NPC-to-NPC chatter to one Groq call; the partner replies locally.
+      if(state==='play' && actors.indexOf(partner)>=0) say(partner,topic.b);
+      botSocialBusy=false;
     },rand(3000,4500));
   }).catch(function(){localTalk();});
 }

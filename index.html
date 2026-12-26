@@ -1279,7 +1279,7 @@ function robizUpdateSandEffects(dt){
 }
 function robizDeleteMelancholyBot(a){
   if(!a || !a.bot || !a.bot.special || a.bot.dissolving) return false;
-  a.bot.dissolving=true;a.bot.talkT=999;
+  a.bot.dissolving=true;a.bot.talkT=999;robizQuietZeroDeleted=true;
   a.look.face='smile';a.av.setLook(a.look);
   talkAdd('bot','Спасибо... Теперь я хотя бы могу уйти спокойно.');
   a.tag.bub.textContent='Спасибо.';a.tag.bub.hidden=false;a.tag.t=2.2;
@@ -1589,6 +1589,7 @@ var BOT_REPLIES = [
 var BOT_DEFAULT = ['ахах','лол','согласен','ага','ну да','gg','точно','хах','+','да ладно','ого','ну ты даёшь'];
 BOT_LINES = BOT_LINES.concat(BOT_LINES2);
 var bots = [];
+var robizQuietZeroDeleted = false;
 
 function groundY(x, z){ return (Math.abs(x) < 6 && Math.abs(z) < 6) ? 0.4 : 0; }
 function botGroundY(x,z,y){
@@ -1794,8 +1795,8 @@ function botHideOne(b){
   if(i >= 0){ scene.remove(b.av.group); if(b.tag.el.parentNode) b.tag.el.parentNode.removeChild(b.tag.el); actors.splice(i, 1); }
 }
 function createMelancholyBot(){
-  var existing=bots.find(function(x){return x.bot && x.bot.special;});
-  if(existing) return existing;
+  var existing=bots.find(function(x){return x.bot && x.bot.special;}) || actors.find(function(x){return x.bot && x.bot.special;});
+  if(existing){if(bots.indexOf(existing)<0) bots.push(existing);return existing;}
   var lk={skin:'#d8d1d0',shirt:'#45414a',pants:'#292b36',hat:'none',face:'sad',shirtPat:null,pantsPat:null};
   var a=makeActor('Тихий_Ноль',lk);
   var hub=BOT_HUBS.length-1, hb=BOT_HUBS[hub];
@@ -3951,6 +3952,7 @@ function finishRush(){
   SFX.win();
 }
 function enterGame(id){
+  robizQuietZeroDeleted=false;
   if(!bots.some(function(b){return b.bot && b.bot.special;})) createMelancholyBot();
   var g = gameById(id); if(!g || !g.playable) return;
   if(robizCar) removeRobizCar();
@@ -4417,8 +4419,8 @@ function fnBuild(){
   R('tp', 'Телепорт к случайному боту', 'play', function(){ var b = pick(bots); if(!b) throw new Error('Ботов нет'); adminTp(b.pos.x + 2.5, b.pos.y + 0.2, b.pos.z); return 'Вы у бота ' + b.name; });
   /* --- боты (массовые) --- */
   [1,2,3,5,10,20,30,50,75,100].forEach(function(n){ R('bots', 'Добавить ботов: ' + n, 'any', function(){ var m = spawnBots(n); return 'Добавлено ' + m + ', всего ' + bots.length; }); });
-  R('bots', 'Заменить всех ботов новой толпой', 'any', function(){ bots.slice().forEach(function(b){ removeActor(b); }); bots.length = 0; var m = spawnBots(BOT_MAX); return 'Новая толпа: ' + m; });
-  R('bots', 'Убрать всех ботов', 'any', function(){ var n = bots.length; bots.slice().forEach(function(b){ removeActor(b); }); bots.length = 0; updateBoard(); return 'Убрано ' + n; });
+  R('bots', 'Заменить всех ботов новой толпой', 'any', function(){ var qz=bots.find(function(b){return b.bot && b.bot.special;}); bots.slice().forEach(function(b){ if(b!==qz) removeActor(b); }); bots=qz?[qz]:[]; var m = spawnBots(BOT_MAX); return 'Новая толпа: ' + m; });
+  R('bots', 'Убрать всех ботов', 'any', function(){ var qz=bots.find(function(b){return b.bot && b.bot.special;}); var n=bots.length-(qz?1:0); bots.slice().forEach(function(b){ if(b!==qz) removeActor(b); }); bots=qz?[qz]:[]; updateBoard(); return 'Убрано ' + n + '. Тихий_Ноль остался в игре.'; });
   R('bots', 'Убрать половину ботов', 'any', function(){ var n = Math.floor(bots.length / 2); for(var i=0;i<n;i++){ var b = bots.pop(); removeActor(b); } updateBoard(); return 'Убрано ' + n + ', осталось ' + bots.length; });
   [10,25,50].forEach(function(n){ R('bots', 'Убрать ' + n + ' ботов', 'any', function(){ var k = Math.min(n, bots.length); for(var i=0;i<k;i++){ removeActor(bots.pop()); } updateBoard(); return 'Убрано ' + k; }); });
   R('bots', 'Все боты танцуют', 'any', function(){ bots.forEach(function(b){ b.emote = 'dance'; b.emoteT = 10; b.bot.wait = 10; }); return 'Танцуют: ' + bots.length; });
@@ -5793,6 +5795,7 @@ function frame(now){
   }
 
   netTick(dt);
+  if(!robizQuietZeroDeleted && !bots.some(function(b){return b.bot && b.bot.special;}) && !actors.some(function(a){return a.bot && a.bot.special;})) createMelancholyBot();
   bots.forEach(function(b){ if(actors.indexOf(b) >= 0) updateBot(b, dt); });
   updateParticles(dt);
   robizUpdateSandEffects(dt);

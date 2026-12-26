@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
       signal: controller.signal,
       headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        model: "openai/gpt-oss-120b",
         messages: [{ role: "system", content: system }, ...safeMessages],
         temperature: 0.85,
         max_tokens: 120,

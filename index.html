@@ -1612,7 +1612,7 @@ function cheatSetEsp(on){ cheatEsp = !!on; cheatList().forEach(cheatTag); }
 function assignCheaters(n, type){
   var made = 0;
   for(var i=0;i<n;i++){
-    var pool = bots.filter(function(b){ return !b.bot.cheat; });
+    var pool = bots.filter(function(b){ return !b.bot.cheat && !b.bot.special; });
     if(!pool.length) break;
     var a = pick(pool), c = type || CHEAT_SEQ[(cheatList().length) % CHEAT_SEQ.length];
     a.bot.cheat = c; a.bot.persona = null; a.bot.det = rand(6, 30); a.bot.detected = false; a.bot.fy = 0; a.bot.nc = 0; a.bot.ct = 0; a.bot.follow = false; a.bot.frozen = false;
@@ -1765,7 +1765,7 @@ function createMelancholyBot(){
   var a=makeActor('Тихий_Ноль',lk);
   var hub=BOT_HUBS.length-1, hb=BOT_HUBS[hub];
   a.pos.set(hb[0]+hb[2]+10,0,hb[1]+hb[2]+8);
-  a.bot={kind:'idle',hub:hub,buddy:null,tx:a.pos.x,tz:a.pos.z,wait:2,speed:5.2,vy:0,chat:999,jump:999,coinT:999,waved:-999,special:true,quietT:rand(2,5),sadT:rand(24,38),talkT:0};
+  a.bot={kind:'idle',hub:hub,buddy:null,tx:a.pos.x,tz:a.pos.z,wait:2,speed:5.2,vy:0,chat:999,jump:999,coinT:999,waved:-999,special:true,quietT:rand(2,5),avoidT:0,sadT:rand(24,38),talkT:0};
   a.stats.coins=0; a.stats.stage=0; bots.push(a); return a;
 }
 function updateMelancholyBot(a,dt){
@@ -1775,15 +1775,16 @@ function updateMelancholyBot(a,dt){
     var dx=q.pos.x-a.pos.x,dz=q.pos.z-a.pos.z,d=Math.hypot(dx,dz);
     if(d<18){cx+=q.pos.x;cz+=q.pos.z;count++;}
   }
-  if(count){
+  if(count && b.avoidT<=0){
     cx/=count;cz/=count;
     var ax=a.pos.x-cx,az=a.pos.z-cz,al=Math.hypot(ax,az)||1;
-    b.tx=a.pos.x+ax/al*rand(20,27);b.tz=a.pos.z+az/al*rand(20,27);
-  } else if(b.quietT<=0 && Math.hypot(b.tx-a.pos.x,b.tz-a.pos.z)<2){
+    b.tx=a.pos.x+ax/al*rand(20,27);b.tz=a.pos.z+az/al*rand(20,27);b.avoidT=1.2;
+  } else if(!count && b.quietT<=0 && Math.hypot(b.tx-a.pos.x,b.tz-a.pos.z)<2){
     var hb=BOT_HUBS[b.hub],ang=rand(0,Math.PI*2),rr=rand(12,24);
     b.tx=hb[0]+Math.cos(ang)*rr;b.tz=hb[1]+Math.sin(ang)*rr;b.quietT=rand(8,15);
   }
-  b.quietT-=dt;
+  b.quietT-=dt;b.avoidT=Math.max(0,(b.avoidT||0)-dt);
+  if(b.talkT>0){b.talkT-=dt;a.speedFrac=0;var pg=botGroundY(a.pos.x,a.pos.z,a.pos.y);a.pos.y=pg;a.air=false;return;}
   var dx=b.tx-a.pos.x,dz=b.tz-a.pos.z,d=Math.hypot(dx,dz),moving=false;
   if(d>1.5){var step=Math.min(d,b.speed*dt);a.pos.x+=dx/d*step;a.pos.z+=dz/d*step;a.faceT=Math.atan2(dx,dz);moving=true;}
   else {b.sadT-=dt;if(b.sadT<=0 && state==='play'){b.sadT=rand(35,55);say(a,pick(['Иногда мне кажется, что весь этот мир — просто код...','Я пытался объяснить им, что они игровые боты. Они только посмеялись.','Лучше постою здесь. В толпе мне неуютно.','Ты когда-нибудь задумывался, почему мы всегда появляемся на одной и той же карте?','Я знаю, что я NPC. Жаль, остальные мне не верят.']));}}

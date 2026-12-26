@@ -11,6 +11,13 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+function redactForMemory(value: string) {
+  return String(value || "")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[почта скрыта]")
+    .replace(/(?:\\+?\\d[\\d\\s().-]{7,}\\d)/g, "[номер скрыт]")
+    .replace(/(?:пароль|password|passcode|код подтверждения)\\s*(?:это|:|=)?\\s*[^,.!?;]{1,80}/gi, "[секрет скрыт]");
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -120,8 +127,8 @@ ${longMemory || "Пока важных сохранённых фактов не�
         method: "POST",
         headers: { ...restHeaders, Prefer: "return=minimal" },
         body: JSON.stringify([
-          { user_id: user.id, bot_name: botName, role: "user", content: lastUser.slice(0, 1000) },
-          { user_id: user.id, bot_name: botName, role: "assistant", content: reply.slice(0, 1000) },
+          { user_id: user.id, bot_name: botName, role: "user", content: redactForMemory(lastUser).slice(0, 1000) },
+          { user_id: user.id, bot_name: botName, role: "assistant", content: redactForMemory(reply).slice(0, 1000) },
         ]),
       });
       if (!eventWrite.ok) console.error("NPC memory event write failed", eventWrite.status, await eventWrite.text());
@@ -129,8 +136,8 @@ ${longMemory || "Пока важных сохранённых фактов не�
       const memorySource = [
         longMemory ? `ПРЕДЫДУЩАЯ ПАМЯТЬ:\n${longMemory}` : "",
         ...priorEvents.map((e) => `${e.role === "user" ? "Игрок" : "NPC"}: ${e.content}`),
-        `Игрок: ${lastUser}`,
-        `NPC: ${reply}`,
+        `Игрок: ${redactForMemory(lastUser)}`,
+        `NPC: ${redactForMemory(reply)}`,
       ].filter(Boolean).join("\n");
       const summaryRes = await fetch(aiBaseUrl, {
         method: "POST",

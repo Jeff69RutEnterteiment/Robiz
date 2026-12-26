@@ -1817,8 +1817,8 @@ function updateMelancholyBot(a,dt){
     if(b.dissolveStory && b.dissolveStoryIndex<b.dissolveStory.length && b.dissolveT>=b.dissolveStoryNext){
       var storyLine=b.dissolveStory[b.dissolveStoryIndex++];
       talkAdd('bot',storyLine);
-      if(a.tag && a.tag.bub){a.tag.bub.textContent=storyLine;a.tag.bub.hidden=false;a.tag.t=2.4;}
-      b.dissolveStoryNext+=2.0;
+      if(a.tag && a.tag.bub){a.tag.bub.textContent=storyLine;a.tag.bub.hidden=false;a.tag.t=4.2;}
+      b.dissolveStoryNext+=4.3;
     }
     if(a.av && a.av.group && a.av.group.traverse){
       a.av.group.traverse(function(node){

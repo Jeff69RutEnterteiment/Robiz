@@ -1786,6 +1786,30 @@ function botBlocked(x, z){
   }
   return false;
 }
+function keepBotAwayFromEclipse(a, prevX, prevZ){
+  if(!a || !a.bot || !a.pos) return;
+  var dx=a.pos.x-eclipseX, dz=a.pos.z-eclipseZ, d=Math.hypot(dx,dz);
+  var safeRadius=29;
+  // Если NPC оказался в запретной зоне или пересёк её за кадр — выталкиваем наружу.
+  if(d<safeRadius){
+    if(d<0.001){
+      dx=prevX-eclipseX; dz=prevZ-eclipseZ; d=Math.hypot(dx,dz);
+      if(d<0.001){dx=1;dz=0;d=1;}
+    }
+    a.pos.x=eclipseX+dx/d*safeRadius;
+    a.pos.z=eclipseZ+dz/d*safeRadius;
+  }
+  // Не выбираем цели внутри охранного круга и перенаправляем NPC в сторону от портала.
+  var tx=a.bot.tx-eclipseX, tz=a.bot.tz-eclipseZ;
+  if(Math.hypot(tx,tz)<safeRadius+7 || d<safeRadius+4){
+    var ang=Math.atan2(a.pos.z-eclipseZ,a.pos.x-eclipseX);
+    if(!a.bot.eclipseSide) a.bot.eclipseSide=Math.random()<0.5?-1:1;
+    var away=ang+a.bot.eclipseSide*0.72;
+    a.bot.tx=eclipseX+Math.cos(away)*40;
+    a.bot.tz=eclipseZ+Math.sin(away)*40;
+    if(!a.bot.obbyPath) a.bot.wait=0;
+  }
+}
 function newBotTarget(b){
   var x = 0, z = 0;
   for(var k=0;k<8;k++){
@@ -5833,7 +5857,7 @@ function frame(now){
 
   netTick(dt);
   if(!robizQuietZeroDeleted && !bots.some(function(b){return b.bot && b.bot.special;}) && !actors.some(function(a){return a.bot && a.bot.special;})) createMelancholyBot();
-  bots.forEach(function(b){ if(actors.indexOf(b) >= 0) updateBot(b, dt); });
+  bots.forEach(function(b){ if(actors.indexOf(b) >= 0){ var prevX=b.pos.x, prevZ=b.pos.z; updateBot(b, dt); if(actors.indexOf(b) >= 0) keepBotAwayFromEclipse(b, prevX, prevZ); } });
   updateParticles(dt);
   robizUpdateSandEffects(dt);
 

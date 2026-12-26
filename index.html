@@ -1787,7 +1787,8 @@ function botBlocked(x, z){
   return false;
 }
 function keepBotAwayFromEclipse(a, prevX, prevZ){
-  if(!a || !a.bot || !a.pos) return;
+  // Тихий_Ноль знает CMD и обошёл это правило: запретная зона на него не действует.
+  if(!a || !a.bot || a.bot.special || !a.pos) return;
   var dx=a.pos.x-eclipseX, dz=a.pos.z-eclipseZ, d=Math.hypot(dx,dz);
   var safeRadius=29;
   // Если NPC оказался в запретной зоне или пересёк её за кадр — выталкиваем наружу.

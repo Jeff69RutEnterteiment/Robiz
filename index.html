@@ -1283,12 +1283,8 @@ function robizDeleteMelancholyBot(a){
   a.look.face='smile';a.av.setLook(a.look);
   talkAdd('bot','Спасибо... Теперь я хотя бы могу уйти спокойно.');
   a.tag.bub.textContent='Спасибо.';a.tag.bub.hidden=false;a.tag.t=2.2;
-  robizStartSandEffect(a);
-  setTimeout(function(){
-    var bi=bots.indexOf(a);if(bi>=0)bots.splice(bi,1);
-    removeActor(a);
-    if(talk.bot===a) talkClose();
-  },1900);
+  a.bot.dissolveT=0;
+  a.bot.dissolveDuration=2.8;
   return true;
 }
 function removeActor(a){
@@ -1805,7 +1801,31 @@ function createMelancholyBot(){
   a.stats.coins=0; a.stats.stage=0; bots.push(a); return a;
 }
 function updateMelancholyBot(a,dt){
-  var b=a.bot;if(b.dissolving) return;
+  var b=a.bot;
+  if(b.dissolving){
+    b.dissolveT=Math.min(b.dissolveDuration||2.8,(b.dissolveT||0)+dt);
+    var fade=1-b.dissolveT/(b.dissolveDuration||2.8);
+    if(a.av && a.av.group && a.av.group.traverse){
+      a.av.group.traverse(function(node){
+        if(!node.isMesh || !node.material) return;
+        var mats=Array.isArray(node.material)?node.material:[node.material];
+        mats.forEach(function(mat){
+          if(mat._robizFadeBase===undefined) mat._robizFadeBase=mat.opacity===undefined?1:mat.opacity;
+          mat.transparent=true;
+          mat.opacity=mat._robizFadeBase*fade;
+          mat.depthWrite=fade>0.08;
+          mat.needsUpdate=true;
+        });
+      });
+    }
+    if(a.tag && a.tag.el) a.tag.el.style.opacity=String(fade);
+    if(fade<=0){
+      var bi=bots.indexOf(a);if(bi>=0)bots.splice(bi,1);
+      removeActor(a);
+      if(talk.bot===a) talkClose();
+    }
+    return;
+  }
   var cx=0,cz=0,count=0;
   // Тихий_Ноль избегает не только толпы NPC, но и близко подошедших игроков.
   for(var i=0;i<bots.length;i++){

@@ -33,7 +33,7 @@ Deno.serve(async (req: Request) => {
     } catch { /* use the legacy key fallback above */ }
   }
   const groqKey = Deno.env.get("GROQ_API_KEY");
-  const aiModel = Deno.env.get("AI_MODEL") || "openai/gpt-oss-120b";
+  const aiModel = Deno.env.get("AI_MODEL") || "openai/gpt-oss-20b";
   const aiBaseUrl = Deno.env.get("AI_BASE_URL") || "https://api.groq.com/openai/v1/chat/completions";
   if (!token || !supabaseUrl || !publishableKey) return json({ error: "Требуется войти в Robiz." }, 401);
   if (!groqKey) return json({ error: "ИИ пока не настроен: отсутствует ключ Groq." }, 503);
@@ -71,15 +71,17 @@ Deno.serve(async (req: Request) => {
   const restHeaders = { apikey: publishableKey, Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   const botFilter = encodeURIComponent(botName);
   let longMemory = "";
+  let memoryUpdatedAt = "";
   let priorEvents: Array<{role:string;content:string}> = [];
   try {
     const [memoryRes, eventsRes] = await Promise.all([
-      fetch(`${supabaseUrl}/rest/v1/robiz_npc_memories?select=memory&bot_name=eq.${botFilter}&limit=1`, { headers: restHeaders }),
+      fetch(`${supabaseUrl}/rest/v1/robiz_npc_memories?select=memory,updated_at&user_id=eq.${user.id}&bot_name=eq.${botFilter}&limit=1`, { headers: restHeaders }),
       fetch(`${supabaseUrl}/rest/v1/robiz_npc_memory_events?select=role,content&bot_name=eq.${botFilter}&order=id.desc&limit=18`, { headers: restHeaders }),
     ]);
     if (memoryRes.ok) {
       const rows = await memoryRes.json();
       longMemory = String(rows?.[0]?.memory || "").slice(0, 5000);
+      memoryUpdatedAt = String(rows?.[0]?.updated_at || "");
     } else console.error("NPC memory read failed", memoryRes.status, await memoryRes.text());
     if (eventsRes.ok) {
       const rows = await eventsRes.json();
@@ -115,7 +117,7 @@ ${longMemory || "Пока важных сохранённых фактов не�
     const data = await groqRes.json().catch(() => ({}));
     if (!groqRes.ok) {
       console.error("Groq request failed", groqRes.status, data?.error?.message || "");
-      return json({ error: groqRes.status === 429 ? "Боты сейчас заняты. Попробуй чуть позже." : "ИИ временно не отвечает." }, 502);
+      return json({ error: groqRes.status === 429 ? "Лимит Groq исчерпан. Подожди немного или проверь лимиты модели." : "ИИ временно не отвечает." }, groqRes.status === 429 ? 429 : 502);
     }
     const reply = String(data?.choices?.[0]?.message?.content || "").trim().slice(0, 260);
     if (!reply) return json({ error: "Бот не смог придумать ответ. Попробуй ещё раз." }, 502);
@@ -133,36 +135,42 @@ ${longMemory || "Пока важных сохранённых фактов не�
       });
       if (!eventWrite.ok) console.error("NPC memory event write failed", eventWrite.status, await eventWrite.text());
 
-      const memorySource = [
-        longMemory ? `ПРЕДЫДУЩАЯ ПАМЯТЬ:\n${longMemory}` : "",
-        ...priorEvents.map((e) => `${e.role === "user" ? "Игрок" : "NPC"}: ${e.content}`),
-        `Игрок: ${redactForMemory(lastUser)}`,
-        `NPC: ${redactForMemory(reply)}`,
-      ].filter(Boolean).join("\n");
-      const summaryRes = await fetch(aiBaseUrl, {
-        method: "POST",
-        signal: controller.signal,
-        headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: aiModel,
-          messages: [
-            { role: "system", content: "Обнови долгосрочную память NPC об одном игроке. Сохраняй устойчивые факты, интересы, предпочтения, обещания, важные совместные события и исправления. Объединяй с прежней памятью, не теряй полезные факты. Не сохраняй пароли, адреса, контакты, финансовые и другие чувствительные данные. Не делай догадок. Верни только компактную память на русском, максимум 1400 символов. Если фактов нет — верни пустую строку." },
-            { role: "user", content: memorySource.slice(-9000) },
-          ],
-          temperature: 0.2,
-          max_tokens: 500,
-        }),
-      });
-      if (summaryRes.ok) {
-        const summaryData = await summaryRes.json();
-        const updatedMemory = String(summaryData?.choices?.[0]?.message?.content || "").trim().slice(0, 1400);
-        const memoryWrite = await fetch(`${supabaseUrl}/rest/v1/robiz_npc_memories?on_conflict=user_id,bot_name`, {
+      // Long-term memory summaries are rate-limited: at most once every 10 minutes per player/NPC.
+      // The normal reply above remains one Groq request; memory event writes do not call the model.
+      const lastMemoryAt = Date.parse(memoryUpdatedAt || "");
+      const shouldSummarize = !memoryUpdatedAt || !Number.isFinite(lastMemoryAt) || Date.now() - lastMemoryAt >= 10 * 60 * 1000;
+      if (shouldSummarize) {
+        const memorySource = [
+          longMemory ? `ПРЕДЫДУЩАЯ ПАМЯТЬ:\n${longMemory}` : "",
+          ...priorEvents.map((e) => `${e.role === "user" ? "Игрок" : "NPC"}: ${e.content}`),
+          `Игрок: ${redactForMemory(lastUser)}`,
+          `NPC: ${redactForMemory(reply)}`,
+        ].filter(Boolean).join("\n");
+        const summaryRes = await fetch(aiBaseUrl, {
           method: "POST",
-          headers: { ...restHeaders, Prefer: "resolution=merge-duplicates,return=minimal" },
-          body: JSON.stringify({ user_id: user.id, bot_name: botName, memory: updatedMemory, updated_at: new Date().toISOString() }),
+          signal: controller.signal,
+          headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: aiModel,
+            messages: [
+              { role: "system", content: "Обнови долгосрочную память NPC об одном игроке. Сохраняй устойчивые факты, интересы, предпочтения, обещания, важные совместные события и исправления. Объединяй с прежней памятью, не теряй полезные факты. Не сохраняй пароли, адреса, контакты, финансовые и другие чувствительные данные. Не делай догадок. Верни только компактную память на русском, максимум 1400 символов. Если фактов нет — верни пустую строку." },
+              { role: "user", content: memorySource.slice(-9000) },
+            ],
+            temperature: 0.2,
+            max_tokens: 350,
+          }),
         });
-        if (!memoryWrite.ok) console.error("NPC memory summary write failed", memoryWrite.status, await memoryWrite.text());
-      } else console.error("NPC memory summary request failed", summaryRes.status, await summaryRes.text());
+        if (summaryRes.ok) {
+          const summaryData = await summaryRes.json();
+          const updatedMemory = String(summaryData?.choices?.[0]?.message?.content || "").trim().slice(0, 1400);
+          const memoryWrite = await fetch(`${supabaseUrl}/rest/v1/robiz_npc_memories?on_conflict=user_id,bot_name`, {
+            method: "POST",
+            headers: { ...restHeaders, Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({ user_id: user.id, bot_name: botName, memory: updatedMemory, updated_at: new Date().toISOString() }),
+          });
+          if (!memoryWrite.ok) console.error("NPC memory summary write failed", memoryWrite.status, await memoryWrite.text());
+        } else console.error("NPC memory summary request failed", summaryRes.status, await summaryRes.text());
+      }
     } catch (memoryErr) { console.error("NPC memory save failed", memoryErr); }
     return json({ text: reply });
   } catch (err) {

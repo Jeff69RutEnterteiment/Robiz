@@ -1256,6 +1256,41 @@ function makeActor(name, lk){
   actors.push(a);
   return a;
 }
+
+var robizSandEffects=[];
+function robizStartSandEffect(a){
+  var origin=a.pos.clone();
+  for(var i=0;i<34;i++){
+    var mat=new THREE.MeshLambertMaterial({color:pick(['#d8c49a','#bca77e','#e7d8b8','#9f8b68']),transparent:true,opacity:1});
+    var mesh=new THREE.Mesh(new THREE.BoxGeometry(rand(0.08,0.22),rand(0.08,0.22),rand(0.08,0.22)),mat);
+    mesh.position.set(origin.x+rand(-0.65,0.65),origin.y+rand(0.3,5.4),origin.z+rand(-0.55,0.55));
+    scene.add(mesh);
+    robizSandEffects.push({mesh:mesh,mat:mat,vx:rand(-2.2,2.2),vy:rand(0.8,3.8),vz:rand(-2.2,2.2),life:rand(1.25,2.1),max:2.1,spin:rand(-5,5)});
+  }
+}
+function robizUpdateSandEffects(dt){
+  for(var i=robizSandEffects.length-1;i>=0;i--){
+    var p=robizSandEffects[i];p.life-=dt;p.vy-=5.5*dt;
+    p.mesh.position.x+=p.vx*dt;p.mesh.position.y+=p.vy*dt;p.mesh.position.z+=p.vz*dt;
+    p.mesh.rotation.x+=p.spin*dt;p.mesh.rotation.z+=p.spin*0.7*dt;
+    p.mat.opacity=Math.max(0,p.life/p.max);
+    if(p.life<=0){scene.remove(p.mesh);p.mesh.geometry.dispose();p.mat.dispose();robizSandEffects.splice(i,1);}
+  }
+}
+function robizDeleteMelancholyBot(a){
+  if(!a || !a.bot || !a.bot.special || a.bot.dissolving) return false;
+  a.bot.dissolving=true;a.bot.talkT=999;
+  a.look.face='smile';a.av.setLook(a.look);
+  talkAdd('bot','Спасибо... Теперь я хотя бы могу уйти спокойно.');
+  a.tag.bub.textContent='Спасибо.';a.tag.bub.hidden=false;a.tag.t=2.2;
+  robizStartSandEffect(a);
+  setTimeout(function(){
+    var bi=bots.indexOf(a);if(bi>=0)bots.splice(bi,1);
+    removeActor(a);
+    if(talk.bot===a) talkClose();
+  },1900);
+  return true;
+}
 function removeActor(a){
   scene.remove(a.av.group);
   if(a.tag.el.parentNode) a.tag.el.parentNode.removeChild(a.tag.el);
@@ -1769,7 +1804,8 @@ function createMelancholyBot(){
   a.stats.coins=0; a.stats.stage=0; bots.push(a); return a;
 }
 function updateMelancholyBot(a,dt){
-  var b=a.bot,cx=0,cz=0,count=0;
+  var b=a.bot;if(b.dissolving) return;
+  cx=0,cz=0,count=0;
   for(var i=0;i<bots.length;i++){
     var q=bots[i]; if(q===a || !q.bot || q.bot.special || actors.indexOf(q)<0) continue;
     var dx=q.pos.x-a.pos.x,dz=q.pos.z-a.pos.z,d=Math.hypot(dx,dz);
@@ -2728,6 +2764,10 @@ $('talkform').addEventListener('submit', function(e){
   var a = talk.bot, inp = $('talkinput'), t = inp.value.trim();
   if(!a || !t || AI.busy) return;
   if(actors.indexOf(a) < 0){ talkAdd('sys', a.name + ' вышел из игры.'); return; }
+  if(a.bot.special && t === '/delete_тихий_ноль'){
+    inp.value='';talkAdd('me',t);
+    if(robizDeleteMelancholyBot(a)) return;
+  }
   t = filterText(t).slice(0, 200); if(!t) return;
   inp.value = ''; talkAdd('me', t);
   var pb = talkAdd('bot', '…'); AI.busy = true; $('talksend').disabled = true; a.bot.ordered = false; a.bot.talkT = 45;
@@ -2746,7 +2786,8 @@ setInterval(function(){
   var btn = $('btn-talk');
   if(state !== 'play' || !P || P.dead){ btn.hidden = true; if(talk.bot) talkClose(); return; }
   if(talk.bot){
-    var tb = talk.bot, dx = tb.pos.x - P.pos.x, dz = tb.pos.z - P.pos.z;
+    var tb = talk.bot;if(tb.bot && tb.bot.dissolving) return;
+    var dx = tb.pos.x - P.pos.x, dz = tb.pos.z - P.pos.z;
     if(actors.indexOf(tb) < 0 || dx*dx + dz*dz > 1600){ talkAdd('sys', actors.indexOf(tb) < 0 ? tb.name + ' вышел из игры.' : 'Вы отошли слишком далеко.'); talkClose(); }
     return;
   }
@@ -3898,6 +3939,7 @@ function finishRush(){
   SFX.win();
 }
 function enterGame(id){
+  if(!bots.some(function(b){return b.bot && b.bot.special;})) createMelancholyBot();
   var g = gameById(id); if(!g || !g.playable) return;
   if(robizCar) removeRobizCar();
   var oldCarButton = $('robiz-car-button'); if(oldCarButton) oldCarButton.remove();
@@ -5741,6 +5783,7 @@ function frame(now){
   netTick(dt);
   bots.forEach(function(b){ if(actors.indexOf(b) >= 0) updateBot(b, dt); });
   updateParticles(dt);
+  robizUpdateSandEffects(dt);
 
   coins.forEach(function(c){
     if(c.on){ c.t += dt; c.g.rotation.y += dt * 2.6; c.g.position.y = c.y + Math.sin(c.t * 2.2) * 0.35; }

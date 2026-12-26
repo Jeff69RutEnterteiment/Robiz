@@ -18,7 +18,13 @@ Deno.serve(async (req: Request) => {
   const authHeader = req.headers.get("Authorization") || "";
   const token = authHeader.replace(/^Bearer\s+/i, "");
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const publishableKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  let publishableKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  if (!publishableKey) {
+    try {
+      const keyMap = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
+      publishableKey = Object.values(keyMap)[0] as string | undefined;
+    } catch { /* use the legacy key fallback above */ }
+  }
   const groqKey = Deno.env.get("GROQ_API_KEY");
   if (!token || !supabaseUrl || !publishableKey) return json({ error: "Требуется войти в Robiz." }, 401);
   if (!groqKey) return json({ error: "ИИ пока не настроен: отсутствует ключ Groq." }, 503);

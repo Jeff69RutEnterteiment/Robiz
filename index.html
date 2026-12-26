@@ -5976,6 +5976,13 @@ initPlayer(store('name') || 'Player');
 bots.length = 0;
 (function(){
   var names = BOT_NAMES.filter(function(n){ return !isBanned(n); }).sort(function(){ return Math.random() - 0.5; }).slice(0, BOT_MAX);
+  // Keep the full town population even if many generated default nicknames were banned.
+  // Fill missing slots with fresh unique NPC names, without reusing banned names.
+  var fallbackId = 1;
+  while(names.length < BOT_MAX && fallbackId < 10000){
+    var candidate = 'RobizNPC' + fallbackId++;
+    if(!isBanned(candidate) && names.indexOf(candidate) < 0 && cleanName(candidate) === candidate) names.push(candidate);
+  }
   names.slice(0, 15).forEach(createBot);
   createMelancholyBot();
   var rest = names.slice(15);

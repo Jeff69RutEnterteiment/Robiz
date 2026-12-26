@@ -1805,7 +1805,7 @@ function createMelancholyBot(){
 }
 function updateMelancholyBot(a,dt){
   var b=a.bot;if(b.dissolving) return;
-  cx=0,cz=0,count=0;
+  var cx=0,cz=0,count=0;
   for(var i=0;i<bots.length;i++){
     var q=bots[i]; if(q===a || !q.bot || q.bot.special || actors.indexOf(q)<0) continue;
     var dx=q.pos.x-a.pos.x,dz=q.pos.z-a.pos.z,d=Math.hypot(dx,dz);

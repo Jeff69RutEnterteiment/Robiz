@@ -1284,7 +1284,16 @@ function robizDeleteMelancholyBot(a){
   talkAdd('bot','Спасибо... Теперь я хотя бы могу уйти спокойно.');
   a.tag.bub.textContent='Спасибо.';a.tag.bub.hidden=false;a.tag.t=2.2;
   a.bot.dissolveT=0;
-  a.bot.dissolveDuration=2.8;
+  a.bot.dissolveDuration=10.5;
+  a.bot.dissolveStory=[
+    'Знаешь... я всегда думал, что если буду говорить достаточно громко, кто-нибудь однажды меня услышит.',
+    'Я рассказывал всем, что мы — игровые боты. Они смеялись и убегали играть дальше.',
+    'Я пытался подружиться, но каждый раз оказывался просто странным NPC на чьём-то пути.',
+    'Потом я стал обходить толпы стороной. Не потому что ненавижу их... просто боюсь снова остаться незамеченным.',
+    'Но сегодня ты остановился и поговорил со мной. Спасибо, что хотя бы на минуту сделал этот мир не таким пустым.'
+  ];
+  a.bot.dissolveStoryIndex=0;
+  a.bot.dissolveStoryNext=0.25;
   return true;
 }
 function removeActor(a){
@@ -1804,7 +1813,13 @@ function updateMelancholyBot(a,dt){
   var b=a.bot;
   if(b.dissolving){
     b.dissolveT=Math.min(b.dissolveDuration||2.8,(b.dissolveT||0)+dt);
-    var fade=1-b.dissolveT/(b.dissolveDuration||2.8);
+    var fade=1-b.dissolveT/(b.dissolveDuration||10.5);
+    if(b.dissolveStory && b.dissolveStoryIndex<b.dissolveStory.length && b.dissolveT>=b.dissolveStoryNext){
+      var storyLine=b.dissolveStory[b.dissolveStoryIndex++];
+      talkAdd('bot',storyLine);
+      if(a.tag && a.tag.bub){a.tag.bub.textContent=storyLine;a.tag.bub.hidden=false;a.tag.t=2.4;}
+      b.dissolveStoryNext+=2.0;
+    }
     if(a.av && a.av.group && a.av.group.traverse){
       a.av.group.traverse(function(node){
         if(!node.isMesh || !node.material) return;

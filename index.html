@@ -1799,14 +1799,16 @@ function keepBotAwayFromEclipse(a, prevX, prevZ){
     a.pos.x=eclipseX+dx/d*safeRadius;
     a.pos.z=eclipseZ+dz/d*safeRadius;
   }
-  // Не выбираем цели внутри охранного круга и перенаправляем NPC в сторону от портала.
+  // Перенаправляем NPC один раз при входе в опасную область, чтобы он не кружил вокруг портала.
+  if(d>safeRadius+12) a.bot.eclipseAvoiding=false;
   var tx=a.bot.tx-eclipseX, tz=a.bot.tz-eclipseZ;
-  if(Math.hypot(tx,tz)<safeRadius+7 || d<safeRadius+4){
+  if(!a.bot.eclipseAvoiding && (Math.hypot(tx,tz)<safeRadius+7 || d<safeRadius+4)){
     var ang=Math.atan2(a.pos.z-eclipseZ,a.pos.x-eclipseX);
     if(!a.bot.eclipseSide) a.bot.eclipseSide=Math.random()<0.5?-1:1;
     var away=ang+a.bot.eclipseSide*0.72;
-    a.bot.tx=eclipseX+Math.cos(away)*40;
-    a.bot.tz=eclipseZ+Math.sin(away)*40;
+    a.bot.tx=eclipseX+Math.cos(away)*42;
+    a.bot.tz=eclipseZ+Math.sin(away)*42;
+    a.bot.eclipseAvoiding=true;
     if(!a.bot.obbyPath) a.bot.wait=0;
   }
 }

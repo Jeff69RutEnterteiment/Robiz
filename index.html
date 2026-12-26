@@ -1311,6 +1311,7 @@ function say(a, text){
   a.tag.t = 4.5 + Math.min(6, text.length * 0.07);
   addMsg(a.name, a.color, text, false, a);
   if(a !== P) SFX.chat();
+  if(a !== P && a.bot && typeof botMaybeObby === 'function') botMaybeObby(a, text);
 }
 
 var BAD = /\S*(?:ху[йеёия]|пизд|ебат|ебан|ёбан|ебл|бляд|блят|сук[аиу]|мраз|говн|fuck|shit|bitch|cunt|dick|nigg)\S*/gi;
@@ -1554,6 +1555,24 @@ BOT_LINES = BOT_LINES.concat(BOT_LINES2);
 var bots = [];
 
 function groundY(x, z){ return (Math.abs(x) < 6 && Math.abs(z) < 6) ? 0.4 : 0; }
+function botGroundY(x,z,y){
+  var best=groundY(x,z);
+  for(var i=0;i<solids.length;i++){
+    var q=solids[i];
+    if(x>=q.minx-0.18 && x<=q.maxx+0.18 && z>=q.minz-0.18 && z<=q.maxz+0.18 &&
+       q.maxy<=y+0.45 && q.maxy>=y-3.2 && q.maxy>best) best=q.maxy;
+  }
+  return best;
+}
+function botMaybeObby(a,text){
+  if(!a || !a.bot || a.bot.obbyPath || !/\\b(?:оби|обби)\\b/i.test(text)) return;
+  if(!/(пойду|пош[её]л|давай|пройду|попробую|заглянем|ид[её]м|го\\s)/i.test(text)) return;
+  var path=[[38,2,0],[52,3.5,0],[61,5,3],[70,6.5,0],[78,8,2],[86.5,9,5],[98,9,3],[110,9,3],[119,9,3],[128,10,3],[138,11.5,3],[146,13,0],[154,14.5,3],[164,14.5,3]];
+  for(var st=0;st<12;st++) path.push([171+st*2,14.5+(st+1),3]);
+  path.push([202,26.5,3]);
+  a.bot.obbyPath=path; a.bot.obbyIndex=0; a.bot.obbyJumpLock=0; a.bot.wait=0; a.bot.follow=false;
+  a.bot.tx=path[0][0]; a.bot.tz=path[0][2];
+}
 var BOT_HUBS = [[0,0,16],[-28,36,14],[28,-22,14],[-40,-8,12],[18,34,12],[8,-40,12]];
 var BOT_FACES = ['smile','smile','smile','wink','shades','tongue','shocked','smile'];
 var BOT_HATS = ['none','none','none','none','none','cap','cap','beanie','beanie','tophat','crown','party','viking','witch'];
@@ -1765,11 +1784,30 @@ function updateBot(a, dt){
     if(state === 'play' && !b.mute) botSocialStart(a);
   }
   if(b.cheatPause > 0) b.cheatPause -= dt; else if(b.cheat && cheatStep(a, b, dt)) return;
-  if(b.follow && P){
+  if(b.obbyPath){
+    var wp=b.obbyPath[b.obbyIndex], odx=wp[0]-a.pos.x, odz=wp[2]-a.pos.z, od=Math.hypot(odx,odz);
+    if(od<1.65){
+      b.obbyIndex++;
+      if(b.obbyIndex>=b.obbyPath.length){
+        b.obbyPath=null; b.obbyIndex=0; b.wait=2; say(a,'Ура, я прошёл обби! Это было непросто!');
+        newBotTarget(b);
+      }else{ wp=b.obbyPath[b.obbyIndex]; odx=wp[0]-a.pos.x; odz=wp[2]-a.pos.z; od=Math.hypot(odx,odz); }
+    }
+    if(b.obbyPath && od>0.01){
+      var og=botGroundY(a.pos.x,a.pos.z,a.pos.y);
+      if(b.obbyJumpLock>0) b.obbyJumpLock-=dt;
+      if(a.pos.y<=og+0.08 && b.vy<=0 && od<8.2 && b.obbyJumpLock<=0){
+        b.vy=JUMP*0.92; b.obbyJumpLock=0.62;
+      }
+      var os=Math.min(od,b.speed*0.78*dt);
+      a.pos.x+=odx/od*os; a.pos.z+=odz/od*os; a.faceT=Math.atan2(odx,odz); moving=true;
+    }
+  } else if(b.follow && P){
     var fa = b.fa || (b.fa = rand(0, 6.28)), fr = b.fr || (b.fr = rand(3.5, 9));
     b.tx = P.pos.x + Math.cos(fa)*fr; b.tz = P.pos.z + Math.sin(fa)*fr; b.wait = 0;
   }
-  if(b.wait > 0){
+  if(b.obbyPath){ /* dedicated obby navigation above */ }
+  else if(b.wait > 0){
     b.wait -= dt;
     if(state === 'play' && P && !P.dead && !a.emote && a.clock - b.waved > 70){
       var wx = P.pos.x - a.pos.x, wz = P.pos.z - a.pos.z;
@@ -1791,7 +1829,7 @@ function updateBot(a, dt){
   }
   if(b.jumpSpam > 0){ b.jumpSpam -= dt; b.jump = Math.min(b.jump, 0.5); }
   b.jump -= dt;
-  var g = groundY(a.pos.x, a.pos.z);
+  var g = botGroundY(a.pos.x, a.pos.z, a.pos.y);
   if(a.pos.y <= g + 0.01 && b.vy <= 0){ a.pos.y = g; b.vy = 0; if(b.jump <= 0){ b.vy = JUMP; b.jump = b.kind === 'jumper' ? rand(1.5, 5) : rand(8, 28); } }
   b.vy -= GRAV*dt; a.pos.y += b.vy*dt; if(a.pos.y < g){ a.pos.y = g; b.vy = 0; }
   a.speedFrac = moving ? b.speed/SPEED : 0;

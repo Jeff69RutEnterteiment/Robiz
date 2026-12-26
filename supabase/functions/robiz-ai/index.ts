@@ -61,13 +61,35 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Последнее сообщение должно быть от игрока." }, 400);
   }
 
+  const restHeaders = { apikey: publishableKey, Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const botFilter = encodeURIComponent(botName);
+  let longMemory = "";
+  let priorEvents: Array<{role:string;content:string}> = [];
+  try {
+    const [memoryRes, eventsRes] = await Promise.all([
+      fetch(`${supabaseUrl}/rest/v1/robiz_npc_memories?select=memory&bot_name=eq.${botFilter}&limit=1`, { headers: restHeaders }),
+      fetch(`${supabaseUrl}/rest/v1/robiz_npc_memory_events?select=role,content&bot_name=eq.${botFilter}&order=id.desc&limit=18`, { headers: restHeaders }),
+    ]);
+    if (memoryRes.ok) {
+      const rows = await memoryRes.json();
+      longMemory = String(rows?.[0]?.memory || "").slice(0, 5000);
+    } else console.error("NPC memory read failed", memoryRes.status, await memoryRes.text());
+    if (eventsRes.ok) {
+      const rows = await eventsRes.json();
+      priorEvents = Array.isArray(rows) ? rows.reverse().map((x:any)=>({role:x.role,content:String(x.content).slice(0,500)})) : [];
+    } else console.error("NPC memory events read failed", eventsRes.status, await eventsRes.text());
+  } catch (memoryErr) { console.error("NPC memory load failed", memoryErr); }
+
   const system = `Ты NPC по имени ${botName} в 3D-игре Robiz. Твой характер: ${persona}.
 Ты разговариваешь с игроком ${playerName}. Отвечай на языке игрока, обычно по-русски. Пиши естественно, как живой участник игрового чата: обычно одно короткое предложение, максимум два.
 ВАЖНО: отвечай именно на последнее сообщение и сохраняй тему разговора. На приветствие поздоровайся в ответ и можешь задать простой вопрос. Не вставляй случайные фразы, не меняй тему без причины, не выдумывай события, действия или проблемы. Не повторяй имя игрока в каждом сообщении.
 Передавай характер мягко и понятно: даже сердитый или вредный персонаж может ворчать или шутить, но не должен оскорблять игрока, угрожать ему или быть грубым без причины. Не используй бессвязный сленг и случайные слова.
 Можно обсуждать Robiz, игровые места и безобидные темы. Если не знаешь ответа, честно скажи об этом и уточни, что именно интересно.
 Если спрашивают, являешься ли ты ИИ, честно ответь. Не проси личные данные, пароли, контакты или точный адрес. Не выдавай опасные инструкции. Если игрок расстроен или просит прекратить, отвечай спокойно и доброжелательно.
-В игре у тебя ${coins} монет и этап ${stage}. Не утверждай, что совершил игровые действия, если игра не сообщила, что они выполнены.`;
+В игре у тебя ${coins} монет и этап ${stage}. Не утверждай, что совершил игровые действия, если игра не сообщила, что они выполнены.
+ДОЛГОСРОЧНАЯ ПАМЯТЬ ОБ ЭТОМ ИГРОКЕ:
+${longMemory || "Пока важных сохранённых фактов нет."}
+Используй память, когда она уместна. Не выдумывай воспоминания. Если игрок исправляет старую информацию, считай новую версию актуальной.`;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25000);
@@ -90,6 +112,51 @@ Deno.serve(async (req: Request) => {
     }
     const reply = String(data?.choices?.[0]?.message?.content || "").trim().slice(0, 260);
     if (!reply) return json({ error: "Бот не смог придумать ответ. Попробуй ещё раз." }, 502);
+
+    // Persist the latest player/NPC exchange. Each account has a separate memory for each NPC.
+    const lastUser = safeMessages[safeMessages.length - 1].content;
+    try {
+      const eventWrite = await fetch(`${supabaseUrl}/rest/v1/robiz_npc_memory_events`, {
+        method: "POST",
+        headers: { ...restHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify([
+          { user_id: user.id, bot_name: botName, role: "user", content: lastUser.slice(0, 1000) },
+          { user_id: user.id, bot_name: botName, role: "assistant", content: reply.slice(0, 1000) },
+        ]),
+      });
+      if (!eventWrite.ok) console.error("NPC memory event write failed", eventWrite.status, await eventWrite.text());
+
+      const memorySource = [
+        longMemory ? `ПРЕДЫДУЩАЯ ПАМЯТЬ:\n${longMemory}` : "",
+        ...priorEvents.map((e) => `${e.role === "user" ? "Игрок" : "NPC"}: ${e.content}`),
+        `Игрок: ${lastUser}`,
+        `NPC: ${reply}`,
+      ].filter(Boolean).join("\n");
+      const summaryRes = await fetch(aiBaseUrl, {
+        method: "POST",
+        signal: controller.signal,
+        headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: aiModel,
+          messages: [
+            { role: "system", content: "Обнови долгосрочную память NPC об одном игроке. Сохраняй устойчивые факты, интересы, предпочтения, обещания, важные совместные события и исправления. Объединяй с прежней памятью, не теряй полезные факты. Не сохраняй пароли, адреса, контакты, финансовые и другие чувствительные данные. Не делай догадок. Верни только компактную память на русском, максимум 1400 символов. Если фактов нет — верни пустую строку." },
+            { role: "user", content: memorySource.slice(-9000) },
+          ],
+          temperature: 0.2,
+          max_tokens: 500,
+        }),
+      });
+      if (summaryRes.ok) {
+        const summaryData = await summaryRes.json();
+        const updatedMemory = String(summaryData?.choices?.[0]?.message?.content || "").trim().slice(0, 1400);
+        const memoryWrite = await fetch(`${supabaseUrl}/rest/v1/robiz_npc_memories?on_conflict=user_id,bot_name`, {
+          method: "POST",
+          headers: { ...restHeaders, Prefer: "resolution=merge-duplicates,return=minimal" },
+          body: JSON.stringify({ user_id: user.id, bot_name: botName, memory: updatedMemory, updated_at: new Date().toISOString() }),
+        });
+        if (!memoryWrite.ok) console.error("NPC memory summary write failed", memoryWrite.status, await memoryWrite.text());
+      } else console.error("NPC memory summary request failed", summaryRes.status, await summaryRes.text());
+    } catch (memoryErr) { console.error("NPC memory save failed", memoryErr); }
     return json({ text: reply });
   } catch (err) {
     console.error("Robiz AI error", err);

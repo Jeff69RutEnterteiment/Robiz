@@ -1074,7 +1074,7 @@ function faceTex(type){
     if(type === 'shades'){ x.fillRect(20,38,38,22); x.fillRect(70,38,38,22); x.lineWidth = 6; x.beginPath(); x.moveTo(58,46); x.lineTo(70,46); x.stroke(); smile(); }
     else if(type === 'wink'){ eye(44); x.lineWidth = 7; x.beginPath(); x.moveTo(74,53); x.quadraticCurveTo(85,41,97,53); x.stroke(); smile(); }
     else if(type === 'shocked'){ eye(44, 8, 14); eye(84, 8, 14); x.beginPath(); x.ellipse(64, 96, 10, 14, 0, 0, Math.PI*2); x.fill(); }
-    else if(type === 'sad'){ eye(44, 6, 9); eye(84, 6, 9); x.lineWidth = 6; x.beginPath(); x.arc(64, 112, 22, 1.18*Math.PI, 1.82*Math.PI); x.stroke(); x.fillStyle = '#78a8c9'; x.beginPath(); x.ellipse(94,76,5,9,0,0,Math.PI*2); x.fill(); }
+    else if(type === 'sad'){ eye(44, 6, 10); eye(84, 6, 10); x.lineWidth = 5; x.beginPath(); x.moveTo(28,34); x.quadraticCurveTo(43,43,56,39); x.moveTo(100,34); x.quadraticCurveTo(85,43,72,39); x.stroke(); x.lineWidth = 7; x.beginPath(); x.arc(64, 119, 25, 1.18*Math.PI, 1.82*Math.PI); x.stroke(); x.fillStyle = '#68a9d8'; x.beginPath(); x.ellipse(43,72,5,12,-0.18,0,Math.PI*2); x.ellipse(85,76,4,9,0.12,0,Math.PI*2); x.fill(); }
     else if(type === 'angry'){
       eye(44, 6, 9); eye(84, 6, 9); x.lineWidth = 8;
       x.beginPath(); x.moveTo(26,30); x.lineTo(56,42); x.stroke(); x.beginPath(); x.moveTo(102,30); x.lineTo(72,42); x.stroke();
@@ -1765,7 +1765,7 @@ function createMelancholyBot(){
   var a=makeActor('Тихий_Ноль',lk);
   var hub=BOT_HUBS.length-1, hb=BOT_HUBS[hub];
   a.pos.set(hb[0]+hb[2]+10,0,hb[1]+hb[2]+8);
-  a.bot={kind:'idle',hub:hub,buddy:null,tx:a.pos.x,tz:a.pos.z,wait:2,speed:5.2,vy:0,chat:999,jump:999,coinT:999,waved:-999,special:true,quietT:rand(2,5),avoidT:0,sadT:rand(24,38),talkT:0};
+  a.bot={kind:'idle',hub:hub,buddy:null,tx:a.pos.x,tz:a.pos.z,wait:2,speed:2.6,vy:0,chat:999,jump:999,coinT:999,waved:-999,special:true,quietT:rand(2,5),avoidT:0,sadT:rand(16,25),talkT:0};
   a.stats.coins=0; a.stats.stage=0; bots.push(a); return a;
 }
 function updateMelancholyBot(a,dt){
@@ -1786,8 +1786,21 @@ function updateMelancholyBot(a,dt){
   b.quietT-=dt;b.avoidT=Math.max(0,(b.avoidT||0)-dt);
   if(b.talkT>0){b.talkT-=dt;a.speedFrac=0;var pg=botGroundY(a.pos.x,a.pos.z,a.pos.y);a.pos.y=pg;a.air=false;return;}
   var dx=b.tx-a.pos.x,dz=b.tz-a.pos.z,d=Math.hypot(dx,dz),moving=false;
-  if(d>1.5){var step=Math.min(d,b.speed*dt);a.pos.x+=dx/d*step;a.pos.z+=dz/d*step;a.faceT=Math.atan2(dx,dz);moving=true;}
-  else {b.sadT-=dt;if(b.sadT<=0 && state==='play'){b.sadT=rand(35,55);say(a,pick(['Иногда мне кажется, что весь этот мир — просто код...','Я пытался объяснить им, что они игровые боты. Они только посмеялись.','Лучше постою здесь. В толпе мне неуютно.','Ты когда-нибудь задумывался, почему мы всегда появляемся на одной и той же карте?','Я знаю, что я NPC. Жаль, остальные мне не верят.']));}}
+  if(d>1.5){
+    var step=Math.min(d,b.speed*dt),sx=dx/d*step,sz=dz/d*step;
+    var nx=a.pos.x+sx,nz=a.pos.z+sz,bodyH=4.5,rad=0.62,baseY=a.pos.y,blockedX=false,blockedZ=false;
+    for(var wi=0;wi<solids.length;wi++){
+      var wall=solids[wi];
+      if(baseY>=wall.maxy-0.05 || baseY+bodyH<=wall.miny+0.05) continue;
+      if(nx+rad>wall.minx && nx-rad<wall.maxx && a.pos.z+rad>wall.minz && a.pos.z-rad<wall.maxz) blockedX=true;
+      if(a.pos.x+rad>wall.minx && a.pos.x-rad<wall.maxx && nz+rad>wall.minz && nz-rad<wall.maxz) blockedZ=true;
+    }
+    if(!blockedX) a.pos.x=nx;
+    if(!blockedZ) a.pos.z=nz;
+    if(blockedX && blockedZ){b.stuckT=(b.stuckT||0)+dt;if(b.stuckT>1.4){var ang=rand(0,Math.PI*2),rr=rand(14,22);b.tx=a.pos.x+Math.cos(ang)*rr;b.tz=a.pos.z+Math.sin(ang)*rr;b.stuckT=0;}}
+    else {b.stuckT=0;moving=true;a.faceT=Math.atan2(sx,sz);}
+  }
+  else {b.sadT-=dt;if(b.sadT<=0 && state==='play'){b.sadT=rand(20,32);say(a,pick(['Кажется, даже ветер здесь повторяется по кругу...','Я снова пытался рассказать им правду. Они просто прошли мимо.','Я не знаю, зачем каждый день повторяется один и тот же сценарий.','Иногда я стою здесь и слушаю тишину. Она хотя бы не спорит со мной.','Я знаю, что я NPC. Просто хотелось бы, чтобы хоть кто-нибудь поверил.','Все куда-то идут, смеются... А я всё пытаюсь понять, зачем меня сюда загрузили.']));}}
   a.speedFrac=moving?0.22:0;var g=botGroundY(a.pos.x,a.pos.z,a.pos.y);a.pos.y=g;a.air=false;
 }
 function createBot(name){
